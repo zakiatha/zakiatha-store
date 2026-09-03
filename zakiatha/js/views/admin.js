@@ -7,6 +7,23 @@ const adminView = {
     selectedGameId: '', // For product management tab
     
     render: function(container) {
+        // Enforce Strict Administrator Authorization Guard
+        const session = window.getSession ? window.getSession() : null;
+        if (!session || session.role !== 'admin') {
+            container.innerHTML = `
+                <div class="card-glass" style="max-width: 500px; margin: 80px auto; text-align: center; padding: 48px; border-color: rgba(239, 68, 68, 0.3);">
+                    <i data-lucide="shield-alert" style="width: 52px; height: 52px; color: var(--danger); margin: 0 auto 16px auto; filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.4));"></i>
+                    <h2 style="color: var(--danger); margin-bottom: 12px; font-size: 24px;">403 - Akses Ditolak</h2>
+                    <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 14px; line-height: 1.6;">
+                        Halaman Control Panel Administrator hanya dapat dibuka oleh akun resmi dengan status <strong>Administrator</strong>.
+                    </p>
+                    <a href="#login" class="btn-grad" style="padding: 12px 28px; font-size: 14px;">Login sebagai Admin</a>
+                </div>
+            `;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
         const stats = window.dbService.getStats();
         const transactions = window.dbService.getTransactions();
         const games = window.dbService.getGames(true); // Include inactive
@@ -557,8 +574,14 @@ const adminView = {
                 
                 const targetStr = Object.values(tx.accountData).join(' / ');
                 
+                const safeInv = window.sanitizeHTML(tx.invoiceId);
+                const safeGameName = window.sanitizeHTML(tx.gameName);
+                const safeTarget = window.sanitizeHTML(targetStr);
+                const safeProduct = window.sanitizeHTML(tx.productName);
+                const safeWa = window.sanitizeHTML(tx.whatsapp);
+                
                 const actionsHtml = `
-                    <button class="btn-action-small btn-tx-manage" data-invoice-id="${tx.invoiceId}" style="border-color: var(--secondary); color: var(--secondary); display: flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 11px; font-weight: 700;">
+                    <button class="btn-action-small btn-tx-manage" data-invoice-id="${safeInv}" style="border-color: var(--secondary); color: var(--secondary); display: flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 11px; font-weight: 700;">
                         <i data-lucide="settings" style="width: 12px; height: 12px;"></i>
                         <span>Kelola</span>
                     </button>
@@ -566,12 +589,12 @@ const adminView = {
                 
                 return `
                     <tr>
-                        <td style="font-weight: 700; font-family: monospace;"><a href="#invoice/${tx.invoiceId}" style="color: var(--secondary);">${tx.invoiceId}</a></td>
+                        <td style="font-weight: 700; font-family: monospace;"><a href="#invoice/${safeInv}" style="color: var(--secondary);">${safeInv}</a></td>
                         <td>${txDate}</td>
-                        <td style="font-weight: 600;">${tx.gameName}</td>
-                        <td><span style="font-family: monospace;">${targetStr}</span></td>
-                        <td>${tx.productName}</td>
-                        <td>${tx.whatsapp}</td>
+                        <td style="font-weight: 600;">${safeGameName}</td>
+                        <td><span style="font-family: monospace;">${safeTarget}</span></td>
+                        <td>${safeProduct}</td>
+                        <td>${safeWa}</td>
                         <td style="font-weight: 800; color: var(--secondary);">${window.formatRupiah(tx.totalAmount)}</td>
                         <td>${statusBadge}</td>
                         <td>${actionsHtml}</td>
@@ -808,23 +831,29 @@ const adminView = {
             }
 
             usersTableBody.innerHTML = users.map(u => {
+                const safeUsername = window.sanitizeHTML(u.username);
+                const safeGmail = window.sanitizeHTML(u.gmail);
+                const safePhone = window.sanitizeHTML(u.phone || '-');
+                const safeRole = window.sanitizeHTML((u.role || 'user').toUpperCase());
+                const ptsNum = Number(u.points) || 0;
+
                 return `
                     <tr>
-                        <td style="font-weight: 700; color: var(--primary);">${u.username}</td>
-                        <td>${u.gmail}</td>
-                        <td>${u.phone || '-'}</td>
+                        <td style="font-weight: 700; color: var(--primary);">${safeUsername}</td>
+                        <td>${safeGmail}</td>
+                        <td>${safePhone}</td>
                         <td>
                             <span class="badge ${u.role === 'admin' ? 'popular' : 'status-success'}" style="font-size:9px;">
-                                ${u.role.toUpperCase()}
+                                ${safeRole}
                             </span>
                         </td>
-                        <td style="font-weight: 800; color: var(--success); font-family: monospace;">${u.points.toLocaleString('id-ID')} Pts</td>
+                        <td style="font-weight: 800; color: var(--success); font-family: monospace;">${ptsNum.toLocaleString('id-ID')} Pts</td>
                         <td>
                             <div style="display: flex; gap: 8px;">
-                                <button class="btn-action-small success btn-user-add-points" data-username="${u.username}" title="Berikan +1.000 Poin">
+                                <button class="btn-action-small success btn-user-add-points" data-username="${safeUsername}" title="Berikan +1.000 Poin">
                                     +1k Pts
                                 </button>
-                                <button class="btn-action-small danger btn-user-deduct-points" data-username="${u.username}" title="Potong -1.000 Poin">
+                                <button class="btn-action-small danger btn-user-deduct-points" data-username="${safeUsername}" title="Potong -1.000 Poin">
                                     -1k Pts
                                 </button>
                             </div>

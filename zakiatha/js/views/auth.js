@@ -41,16 +41,16 @@ const loginView = {
         const form = document.getElementById('login-form');
         const errorDiv = document.getElementById('login-error-message');
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
             errorDiv.style.display = 'none';
 
             const identifier = document.getElementById('login-identifier').value.trim();
             const password = document.getElementById('login-password').value;
 
-            const res = window.dbService.loginUser(identifier, password);
+            const res = await window.dbService.loginUser(identifier, password);
             if (res.success) {
-                // Set session
+                // Set session safely (excluding password)
                 localStorage.setItem('topup_store_session', JSON.stringify({
                     username: res.user.username,
                     role: res.user.role
@@ -127,7 +127,7 @@ const registerView = {
         const form = document.getElementById('register-form');
         const errorDiv = document.getElementById('register-error-message');
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
             errorDiv.style.display = 'none';
 
@@ -138,20 +138,38 @@ const registerView = {
             const confirm1 = document.getElementById('reg-password-confirm-1').value;
             const confirm2 = document.getElementById('reg-password-confirm-2').value;
 
-            // Validation checks
+            // Strict Validation checks
+            if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+                errorDiv.textContent = 'Username hanya boleh berisi huruf, angka, dan garis bawah (3-24 karakter)!';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) {
+                errorDiv.textContent = 'Format email tidak valid!';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            if (!/^[0-9+]{9,16}$/.test(phone)) {
+                errorDiv.textContent = 'Nomor HP tidak valid (9-16 digit)!';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            if (password.length < 6) {
+                errorDiv.textContent = 'Password minimal 6 karakter!';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
             if (password !== confirm1 || password !== confirm2) {
                 errorDiv.textContent = 'Password dan Konfirmasi Ulang (Verifikasi 1 & 2) harus sama!';
                 errorDiv.style.display = 'block';
                 return;
             }
 
-            if (phone.length < 9) {
-                errorDiv.textContent = 'Nomor HP tidak valid!';
-                errorDiv.style.display = 'block';
-                return;
-            }
-
-            const res = window.dbService.registerUser({
+            const res = await window.dbService.registerUser({
                 phone,
                 gmail,
                 username,

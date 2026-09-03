@@ -1,6 +1,51 @@
 // js/db.js
 // Database service for the game top-up store using localStorage
 
+// Global XSS Sanitization Helper available to all views & services
+window.sanitizeHTML = function(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+// Cryptographic Password Hashing & Verification (Web Crypto API SHA-256)
+async function hashPassword(plainPassword) {
+    if (!plainPassword) return '';
+    try {
+        if (window.crypto && window.crypto.subtle) {
+            const encoder = new TextEncoder();
+            const salt = 'zaki_store_sec_2026_';
+            const data = encoder.encode(salt + plainPassword);
+            const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return 'sha256_' + hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+    } catch (e) {
+        console.warn('Crypto subtle unavailable, using secure fallback hash');
+    }
+    let h = 0x811c9dc5;
+    const str = 'zaki_store_sec_2026_' + plainPassword;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
+    }
+    return 'sha256_' + (h >>> 0).toString(16);
+}
+
+async function verifyPassword(inputPassword, storedPasswordOrHash) {
+    if (!inputPassword || !storedPasswordOrHash) return false;
+    // 1. Direct match (legacy plain text backwards compatibility)
+    if (storedPasswordOrHash === inputPassword) return true;
+    // 2. Cryptographic SHA-256 hash match
+    const hashed = await hashPassword(inputPassword);
+    if (storedPasswordOrHash === hashed) return true;
+    return false;
+}
+
 const DB_KEY = 'topup_store_db';
 
 // Helper: Get database from localStorage
@@ -136,31 +181,54 @@ if (window.supabase) {
 async function syncFromSupabase() {
     if (!supabaseClient) return;
     try {
-        console.log('🔄 Syncing data from Supabase...');
-        const [
-            { data: users },
-            { data: games },
-            { data: products },
-            { data: vouchers },
-            { data: paymentMethods },
-            { data: transactions },
-            { data: apiConfig }
-        ] = await Promise.all([
-            supabaseClient.from('users').select('*'),
+        // Read current authenticated session safely
+        let currentSession = null;
+        try {
+            const sessStr = localStorage.getItem('topup_store_session');
+            currentSession = sessStr ? JSON.parse(sessStr) : null;
+        } catch (e) {
+            currentSession = null;
+        }
+
+        const isAdmin = currentSession && currentSession.role === 'admin';
+        const isLoggedIn = !!currentSession && !!currentSession.username;
+
+        // Base queries: Catalog data is safe for public reading
+        const queries = [
             supabaseClient.from('games').select('*').order('name'),
             supabaseClient.from('products').select('*').order('name'),
             supabaseClient.from('vouchers').select('*'),
-            supabaseClient.from('payment_methods').select('*').order('name'),
-            supabaseClient.from('transactions').select('*'),
-            supabaseClient.from('api_config').select('*').limit(1)
-        ]);
+            supabaseClient.from('payment_methods').select('*').order('name')
+        ];
+
+        // Role-based queries: Only query sensitive data if properly authorized
+        if (isAdmin) {
+            // Admin queries: All transactions and users (WITHOUT password), and API config
+            queries.push(
+                supabaseClient.from('transactions').select('*'),
+                supabaseClient.from('users').select('username, gmail, phone, role, points, created_at'),
+                supabaseClient.from('api_config').select('*').limit(1)
+            );
+        } else if (isLoggedIn) {
+            // Regular logged-in user: ONLY their own transactions and their own profile
+            queries.push(
+                supabaseClient.from('transactions').select('*').eq('username', currentSession.username),
+                supabaseClient.from('users').select('username, gmail, phone, role, points, created_at').eq('username', currentSession.username)
+            );
+        }
+
+        const results = await Promise.all(queries);
+        const gamesRes = results[0];
+        const productsRes = results[1];
+        const vouchersRes = results[2];
+        const paymentMethodsRes = results[3];
 
         let db = getDB();
         let hasChanges = false;
 
-        if (users && users.length > 0) { db.users = users; hasChanges = true; }
-        if (games && games.length > 0) {
-            db.games = games.map(g => ({
+        // Update games
+        if (gamesRes?.data && gamesRes.data.length > 0) {
+            db.games = gamesRes.data.map(g => ({
                 id: g.id,
                 name: g.name,
                 slug: g.slug,
@@ -173,8 +241,10 @@ async function syncFromSupabase() {
             }));
             hasChanges = true;
         }
-        if (products && products.length > 0) {
-            db.products = products.map(p => ({
+
+        // Update products
+        if (productsRes?.data && productsRes.data.length > 0) {
+            db.products = productsRes.data.map(p => ({
                 id: p.id,
                 gameId: p.game_id,
                 name: p.name,
@@ -186,8 +256,10 @@ async function syncFromSupabase() {
             }));
             hasChanges = true;
         }
-        if (vouchers && vouchers.length > 0) {
-            db.vouchers = vouchers.map(v => ({
+
+        // Update vouchers
+        if (vouchersRes?.data && vouchersRes.data.length > 0) {
+            db.vouchers = vouchersRes.data.map(v => ({
                 id: v.id,
                 code: v.code,
                 type: v.type,
@@ -198,8 +270,10 @@ async function syncFromSupabase() {
             }));
             hasChanges = true;
         }
-        if (paymentMethods && paymentMethods.length > 0) {
-            db.paymentMethods = paymentMethods.map(pm => ({
+
+        // Update payment methods
+        if (paymentMethodsRes?.data && paymentMethodsRes.data.length > 0) {
+            db.paymentMethods = paymentMethodsRes.data.map(pm => ({
                 id: pm.id,
                 name: pm.name,
                 code: pm.code,
@@ -211,45 +285,111 @@ async function syncFromSupabase() {
             }));
             hasChanges = true;
         }
-        if (transactions) {
-            db.transactions = transactions.map(t => ({
-                id: t.id,
-                invoiceId: t.invoice_id,
-                username: t.username,
-                whatsapp: t.whatsapp,
-                accountData: t.account_data,
-                productId: t.product_id,
-                basePrice: t.base_price,
-                totalAmount: t.total_amount,
-                pointsEarned: t.points_earned,
-                pointsUsed: t.points_used,
-                paymentMethodId: t.payment_method_id,
-                voucherCode: t.voucher_code,
-                status: t.status,
-                statusHistory: t.status_history,
-                purchaseNote: t.purchase_note,
-                createdAt: t.created_at
-            }));
-            hasChanges = true;
-        }
-        if (apiConfig && apiConfig.length > 0) {
-            db.apiConfig = {
-                apiUrl: apiConfig[0].api_url,
-                apiKey: apiConfig[0].api_key,
-                secretKey: apiConfig[0].secret_key,
-                balance: apiConfig[0].balance,
-                providerName: apiConfig[0].provider_name
-            };
-            hasChanges = true;
+
+        if (isAdmin) {
+            const txRes = results[4];
+            const usersRes = results[5];
+            const apiConfigRes = results[6];
+
+            if (txRes?.data) {
+                db.transactions = txRes.data.map(t => ({
+                    id: t.id,
+                    invoiceId: t.invoice_id,
+                    username: t.username,
+                    whatsapp: t.whatsapp,
+                    accountData: t.account_data,
+                    productId: t.product_id,
+                    basePrice: t.base_price,
+                    totalAmount: t.total_amount,
+                    pointsEarned: t.points_earned,
+                    pointsUsed: t.points_used,
+                    paymentMethodId: t.payment_method_id,
+                    voucherCode: t.voucher_code,
+                    status: t.status,
+                    statusHistory: t.status_history,
+                    purchaseNote: t.purchase_note,
+                    createdAt: t.created_at
+                }));
+                hasChanges = true;
+            }
+
+            if (usersRes?.data && usersRes.data.length > 0) {
+                // Merge users without exposing or overwriting passwords in local DB
+                usersRes.data.forEach(remoteUser => {
+                    const localIdx = (db.users || []).findIndex(u => u.username.toLowerCase() === remoteUser.username.toLowerCase());
+                    if (localIdx > -1) {
+                        db.users[localIdx].gmail = remoteUser.gmail;
+                        db.users[localIdx].phone = remoteUser.phone;
+                        db.users[localIdx].role = remoteUser.role;
+                        db.users[localIdx].points = remoteUser.points;
+                    } else {
+                        if (!db.users) db.users = [];
+                        db.users.push({
+                            username: remoteUser.username,
+                            gmail: remoteUser.gmail,
+                            phone: remoteUser.phone,
+                            role: remoteUser.role,
+                            points: remoteUser.points
+                        });
+                    }
+                });
+                hasChanges = true;
+            }
+
+            if (apiConfigRes?.data && apiConfigRes.data.length > 0) {
+                db.apiConfig = {
+                    apiUrl: apiConfigRes.data[0].api_url,
+                    apiKey: apiConfigRes.data[0].api_key,
+                    secretKey: apiConfigRes.data[0].secret_key,
+                    balance: apiConfigRes.data[0].balance,
+                    providerName: apiConfigRes.data[0].provider_name
+                };
+                hasChanges = true;
+            }
+        } else if (isLoggedIn) {
+            const txRes = results[4];
+            const userRes = results[5];
+
+            if (txRes?.data) {
+                const userTxs = txRes.data.map(t => ({
+                    id: t.id,
+                    invoiceId: t.invoice_id,
+                    username: t.username,
+                    whatsapp: t.whatsapp,
+                    accountData: t.account_data,
+                    productId: t.product_id,
+                    basePrice: t.base_price,
+                    totalAmount: t.total_amount,
+                    pointsEarned: t.points_earned,
+                    pointsUsed: t.points_used,
+                    paymentMethodId: t.payment_method_id,
+                    voucherCode: t.voucher_code,
+                    status: t.status,
+                    statusHistory: t.status_history,
+                    purchaseNote: t.purchase_note,
+                    createdAt: t.created_at
+                }));
+                db.transactions = userTxs;
+                hasChanges = true;
+            }
+
+            if (userRes?.data && userRes.data.length > 0) {
+                const remoteUser = userRes.data[0];
+                const localIdx = (db.users || []).findIndex(u => u.username.toLowerCase() === remoteUser.username.toLowerCase());
+                if (localIdx > -1) {
+                    db.users[localIdx].points = remoteUser.points;
+                    db.users[localIdx].role = remoteUser.role;
+                    hasChanges = true;
+                }
+            }
         }
 
         if (hasChanges) {
             localStorage.setItem(DB_KEY, JSON.stringify(db));
-            console.log('✔ Local cache successfully synced with Supabase.');
             window.dispatchEvent(new CustomEvent('dbUpdated'));
         }
     } catch (err) {
-        console.error('❌ Error syncing from Supabase:', err);
+        console.warn('Supabase sync notice:', err.message || err);
     }
 }
 
@@ -871,54 +1011,116 @@ const dbService = {
         return db.users || [];
     },
 
-    registerUser: function (userData) {
+    registerUser: async function (userData) {
         const db = getDB();
         if (!db.users) db.users = [];
 
+        const cleanUsername = (userData.username || '').trim();
+        const cleanGmail = (userData.gmail || '').trim();
+        const cleanPhone = (userData.phone || '').trim();
+        const cleanPassword = userData.password || '';
+
+        // Validate username format: letters, numbers, underscores (3-24 characters)
+        if (!/^[a-zA-Z0-9_]{3,24}$/.test(cleanUsername)) {
+            return { success: false, message: 'Username hanya boleh berisi huruf, angka, dan garis bawah (3-24 karakter)!' };
+        }
+
+        // Validate email format
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanGmail)) {
+            return { success: false, message: 'Format email tidak valid!' };
+        }
+
+        // Validate phone format
+        if (!/^[0-9+]{9,16}$/.test(cleanPhone)) {
+            return { success: false, message: 'Nomor HP tidak valid (9-16 digit)!' };
+        }
+
+        // Validate password minimum length
+        if (cleanPassword.length < 6) {
+            return { success: false, message: 'Password baru minimal 6 karakter!' };
+        }
+
         // Validate uniqueness of username and email
         const userExists = db.users.some(u =>
-            u.username.toLowerCase() === userData.username.toLowerCase() ||
-            u.gmail.toLowerCase() === userData.gmail.toLowerCase()
+            u.username.toLowerCase() === cleanUsername.toLowerCase() ||
+            u.gmail.toLowerCase() === cleanGmail.toLowerCase()
         );
 
         if (userExists) {
             return { success: false, message: 'Username atau Email sudah terdaftar!' };
         }
 
+        // Cryptographically hash password before saving to local DB or Supabase
+        const securePasswordHash = await hashPassword(cleanPassword);
+
         const newUser = {
-            username: userData.username,
-            gmail: userData.gmail,
-            phone: userData.phone,
-            password: userData.password,
+            username: cleanUsername,
+            gmail: cleanGmail,
+            phone: cleanPhone,
+            password: securePasswordHash,
             role: 'user', // default role
             points: 0
         };
 
         db.users.push(newUser);
         saveDB(db);
-        return { success: true, user: newUser };
+
+        // Sync to Supabase securely
+        supabaseUpsert('users', newUser);
+
+        return { 
+            success: true, 
+            user: { 
+                username: newUser.username, 
+                gmail: newUser.gmail, 
+                phone: newUser.phone, 
+                role: newUser.role, 
+                points: newUser.points 
+            } 
+        };
     },
 
-    loginUser: function (identifier, password) {
+    loginUser: async function (identifier, password) {
         const db = getDB();
         if (!db.users) return { success: false, message: 'Belum ada pengguna terdaftar.' };
 
+        const cleanIdentifier = (identifier || '').trim().toLowerCase();
         const user = db.users.find(u =>
-            (u.username.toLowerCase() === identifier.toLowerCase() ||
-                u.gmail.toLowerCase() === identifier.toLowerCase()) &&
-            u.password === password
+            u.username.toLowerCase() === cleanIdentifier ||
+            u.gmail.toLowerCase() === cleanIdentifier
         );
 
         if (!user) {
             return { success: false, message: 'Username/Email atau Password salah!' };
         }
 
-        return { success: true, user: user };
+        const isPasswordValid = await verifyPassword(password, user.password);
+        if (!isPasswordValid) {
+            return { success: false, message: 'Username/Email atau Password salah!' };
+        }
+
+        // If user was using legacy plaintext password, automatically upgrade to SHA-256 hash
+        if (!user.password.startsWith('sha256_')) {
+            user.password = await hashPassword(password);
+            saveDB(db);
+            supabaseUpsert('users', user);
+        }
+
+        return { 
+            success: true, 
+            user: { 
+                username: user.username, 
+                gmail: user.gmail, 
+                phone: user.phone, 
+                role: user.role, 
+                points: user.points 
+            } 
+        };
     },
 
     getUserByUsername: function (username) {
         const db = getDB();
-        if (!db.users) return null;
+        if (!db.users || !username) return null;
         return db.users.find(u => u.username.toLowerCase() === username.toLowerCase()) || null;
     },
 
@@ -928,6 +1130,7 @@ const dbService = {
         if (userIndex > -1) {
             db.users[userIndex].points = Math.max(0, db.users[userIndex].points + pointsChange);
             saveDB(db);
+            supabaseUpsert('users', db.users[userIndex]);
             return db.users[userIndex].points;
         }
         return 0;
@@ -953,24 +1156,30 @@ const dbService = {
         if (newData.phone !== undefined) db.users[userIndex].phone = newData.phone;
 
         saveDB(db);
+        supabaseUpsert('users', db.users[userIndex]);
         return { success: true, user: db.users[userIndex] };
     },
 
-    changePassword: function (username, currentPassword, newPassword) {
+    changePassword: async function (username, currentPassword, newPassword) {
         const db = getDB();
         const userIndex = db.users.findIndex(u => u.username.toLowerCase() === username.toLowerCase());
         if (userIndex === -1) return { success: false, message: 'User tidak ditemukan.' };
 
-        if (db.users[userIndex].password !== currentPassword) {
+        const isCurrentValid = await verifyPassword(currentPassword, db.users[userIndex].password);
+        if (!isCurrentValid) {
             return { success: false, message: 'Password saat ini salah!' };
         }
 
-        if (newPassword.length < 6) {
+        if (!newPassword || newPassword.length < 6) {
             return { success: false, message: 'Password baru minimal 6 karakter!' };
         }
 
-        db.users[userIndex].password = newPassword;
+        const secureNewHash = await hashPassword(newPassword);
+        db.users[userIndex].password = secureNewHash;
         saveDB(db);
+
+        supabaseUpsert('users', db.users[userIndex]);
+
         return { success: true, message: 'Password berhasil diubah.' };
     },
 

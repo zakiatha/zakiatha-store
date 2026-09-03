@@ -939,20 +939,20 @@ const detailView = {
                     modalTable.innerHTML = `
                         <div class="modal-details-row">
                             <div class="modal-details-label">Kategori / Item</div>
-                            <div class="modal-details-val">${game.name}</div>
+                            <div class="modal-details-val">${window.sanitizeHTML(game.name)}</div>
                         </div>
                         <div class="modal-details-row">
                             <div class="modal-details-label">${targetLabel}</div>
-                            <div class="modal-details-val" style="font-family: monospace; color: var(--primary);">${accountTargetStr}</div>
+                            <div class="modal-details-val" style="font-family: monospace; color: var(--primary);">${window.sanitizeHTML(accountTargetStr)}</div>
                         </div>
                         ${game.category !== 'pulsa' && game.category !== 'voucher' ? `
                         <div class="modal-details-row" style="background: rgba(16, 185, 129, 0.05);">
                             <div class="modal-details-label" style="color: var(--success); font-weight:700;">Nickname Akun</div>
-                            <div class="modal-details-val" style="color: var(--success); font-weight:700;">${mockNickname} (Verified)</div>
+                            <div class="modal-details-val" style="color: var(--success); font-weight:700;">${window.sanitizeHTML(mockNickname)} (Verified)</div>
                         </div>` : ''}
                         <div class="modal-details-row">
                             <div class="modal-details-label">Produk</div>
-                            <div class="modal-details-val">${selectedProduct.name}</div>
+                            <div class="modal-details-val">${window.sanitizeHTML(selectedProduct.name)}</div>
                         </div>
                         <div class="modal-details-row">
                             <div class="modal-details-label">Harga</div>

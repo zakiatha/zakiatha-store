@@ -53,11 +53,12 @@ const invoiceView = {
         let timerInterval = null;
         
         if (!tx) {
+            const safeInvoiceId = window.sanitizeHTML(invoiceId);
             container.innerHTML = `
                 <div class="card-glass" style="padding: 48px; text-align: center; max-width: 500px; margin: 40px auto;">
                     <i data-lucide="alert-triangle" style="width: 48px; height: 48px; color: var(--danger); margin-bottom: 16px;"></i>
                     <h3 style="margin-bottom: 8px;">Invoice Tidak Ditemukan</h3>
-                    <p style="color: var(--text-secondary); margin-bottom: 20px;">Maaf, data transaksi dengan ID <strong>${invoiceId}</strong> tidak ditemukan di sistem kami.</p>
+                    <p style="color: var(--text-secondary); margin-bottom: 20px;">Maaf, data transaksi dengan ID <strong>${safeInvoiceId}</strong> tidak ditemukan di sistem kami.</p>
                     <a href="#home" class="btn-grad">Kembali ke Home</a>
                 </div>
             `;
@@ -260,7 +261,7 @@ const invoiceView = {
                     
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">No. Invoice</div>
-                        <div style="font-weight: 700; font-family: monospace;">${tx.invoiceId}</div>
+                        <div style="font-weight: 700; font-family: monospace;">${window.sanitizeHTML(tx.invoiceId)}</div>
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">Tanggal Pemesanan</div>
@@ -268,23 +269,23 @@ const invoiceView = {
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">Kategori Game/Layanan</div>
-                        <div style="font-weight: 600;">${tx.gameName}</div>
+                        <div style="font-weight: 600;">${window.sanitizeHTML(tx.gameName)}</div>
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">Data Target</div>
-                        <div style="font-weight: 700; color: var(--primary);">${accountTargetStr}</div>
+                        <div style="font-weight: 700; color: var(--primary);">${window.sanitizeHTML(accountTargetStr)}</div>
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">Nominal Item</div>
-                        <div style="font-weight: 600;">${tx.productName}</div>
+                        <div style="font-weight: 600;">${window.sanitizeHTML(tx.productName)}</div>
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">Metode Pembayaran</div>
-                        <div>${tx.paymentMethodName}</div>
+                        <div>${window.sanitizeHTML(tx.paymentMethodName)}</div>
                     </div>
                     <div class="invoice-row">
                         <div style="color: var(--text-secondary);">No WhatsApp Anda</div>
-                        <div>${tx.whatsapp}</div>
+                        <div>${window.sanitizeHTML(tx.whatsapp)}</div>
                     </div>
                     
                     <div class="invoice-row" style="margin-top: 12px; border-top: 1px dashed var(--border-color); padding-top: 12px;">

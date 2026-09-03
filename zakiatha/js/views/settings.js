@@ -418,7 +418,7 @@ const settingsView = {
         });
 
         // Change Password Submit
-        document.getElementById('change-password-form').addEventListener('submit', (e) => {
+        document.getElementById('change-password-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const msgDiv = document.getElementById('password-message');
             const currentPw = document.getElementById('current-password').value;
@@ -436,7 +436,7 @@ const settingsView = {
                 return;
             }
 
-            const result = window.dbService.changePassword(session.username, currentPw, newPw);
+            const result = await window.dbService.changePassword(session.username, currentPw, newPw);
 
             msgDiv.style.display = 'block';
             msgDiv.style.width = '100%';

@@ -1,5 +1,9 @@
 # Sensitive & Configuration Files
 .env
+.env.*
+*.env
+*.key
+*.pem
 chat.md
 supabase.schema.sql
 migrate-supabase.js
