@@ -469,7 +469,7 @@ function init() {
     // Initial load for header auth state
     refreshAuthHeader();
 
-    console.log("ZakiTopup SPA Initialized — Galaxy Edition 🌌");
+    console.log("ZakiTopup SPA Initialized");
 }
 
 // Start application

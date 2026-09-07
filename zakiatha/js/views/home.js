@@ -150,115 +150,14 @@ const homeView = {
             </svg>`
     },
 
-    // Dynamic grid matrix animation helper
-    init3DGrid: function() {
-        let canvas = document.getElementById('matrix-canvas');
-        if (!canvas) {
-            canvas = document.createElement('canvas');
-            canvas.id = 'matrix-canvas';
-            document.body.appendChild(canvas);
-        }
-        const ctx = canvas.getContext('2d');
-        let w = canvas.width = window.innerWidth;
-        let h = canvas.height = window.innerHeight;
-
-        const resizeHandler = () => {
-            w = canvas.width = window.innerWidth;
-            h = canvas.height = window.innerHeight;
-        };
-        window.removeEventListener('resize', resizeHandler);
-        window.addEventListener('resize', resizeHandler);
-
-        let speed = 0.6;
-        let offset = 0;
-        let animId;
-
-        const drawGrid = () => {
-            ctx.clearRect(0, 0, w, h);
-            
-            // Cyberpunk color configurations
-            ctx.strokeStyle = 'rgba(139, 92, 246, 0.2)'; // Neon purple
-            ctx.lineWidth = 1;
-
-            const horizon = h * 0.45;
-
-            // Perspective vertical lines
-            const lineCount = 32;
-            for (let i = 0; i <= lineCount; i++) {
-                const ratio = i / lineCount;
-                const xStart = w * ratio;
-                const xEnd = (ratio - 0.5) * w * 3.5 + w / 2;
-
-                ctx.beginPath();
-                ctx.moveTo(xStart, horizon);
-                ctx.lineTo(xEnd, h);
-                ctx.stroke();
-            }
-
-            // Scrolling horizon lines
-            offset += speed;
-            if (offset >= 40) offset = 0;
-
-            let y = horizon;
-            let spacing = 8;
-            while (y < h) {
-                const currY = y + offset * (spacing / 40);
-                
-                // Add color glow on closer lines
-                const alpha = Math.min(0.6, (currY - horizon) / (h - horizon));
-                ctx.strokeStyle = `rgba(6, 182, 212, ${alpha * 0.3})`; // Cyan glow lines
-
-                ctx.beginPath();
-                ctx.moveTo(0, currY);
-                ctx.lineTo(w, currY);
-                ctx.stroke();
-
-                y += spacing;
-                spacing *= 1.22; // perspective spacing multiplier
-            }
-            
-            animId = requestAnimationFrame(drawGrid);
-        };
-
-        drawGrid();
-
-        // Save anim ID to window so we can clear it when routing away
+    // Cleanup any lingering canvas
+    cleanupEffects: function() {
+        const canvas = document.getElementById('matrix-canvas');
+        if (canvas) canvas.remove();
         if (window.matrixAnimId) {
             cancelAnimationFrame(window.matrixAnimId);
+            window.matrixAnimId = null;
         }
-        window.matrixAnimId = animId;
-    },
-
-    // Simulated 3D tilt tracking effect
-    init3DTilt: function() {
-        const cards = document.querySelectorAll('.game-card');
-        cards.forEach(card => {
-            card.addEventListener('mousemove', (e) => {
-                const rect = card.getBoundingClientRect();
-                const x = e.clientX - rect.left; 
-                const y = e.clientY - rect.top;  
-                const xc = rect.width / 2;
-                const yc = rect.height / 2;
-                const dx = x - xc;
-                const dy = y - yc;
-
-                const rotX = -(dy / yc) * 15; // Rotate up to 15 deg
-                const rotY = (dx / xc) * 15;
-
-                card.style.transform = `perspective(800px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale3d(1.06, 1.06, 1.06)`;
-                card.style.borderColor = 'var(--primary)';
-                card.style.boxShadow = '0 20px 40px rgba(139, 92, 246, 0.4), 0 0 20px var(--primary-glow)';
-            });
-
-            card.style.transformStyle = 'preserve-3d';
-            card.style.transition = 'transform 0.15s ease-out, border-color var(--transition-normal), box-shadow var(--transition-normal)';
-
-            card.addEventListener('mouseleave', () => {
-                card.style.transform = 'perspective(800px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
-                card.style.borderColor = 'var(--border-color)';
-                card.style.boxShadow = '';
-            });
-        });
     },
 
     // Render function
@@ -284,42 +183,41 @@ const homeView = {
         const marqueeFeed = [...transactionMocks, ...transactionMocks];
 
         container.innerHTML = `
-            <!-- Interactive Hacker/Gamer HUD Transaction Feed -->
+            <!-- Live Transaction Feed -->
             <div class="hud-panel">
                 <div class="hud-feed-container">
                     <div class="hud-feed-track">
                         ${marqueeFeed.map(tx => `
                             <div class="hud-feed-item success">
                                 <span class="hud-feed-dot"></span>
-                                <span style="color: var(--text-primary); font-weight:700;">${tx.user}</span>
-                                <span style="color: var(--text-secondary);">Membeli</span>
-                                <span style="color: var(--secondary); font-weight:800;">${tx.item} (${tx.amount})</span>
-                                <span class="badge status-success" style="font-size: 8px; padding: 1px 4px;">Sukses</span>
+                                <span style="color: var(--text-primary); font-weight: 600;">${tx.user}</span>
+                                <span style="color: var(--text-secondary);">transaksi</span>
+                                <span style="color: var(--text-primary); font-weight: 700;">${tx.item} (${tx.amount})</span>
+                                <span class="badge status-success" style="font-size: 9px; padding: 2px 6px;">Berhasil</span>
                             </div>
                         `).join('')}
                     </div>
                 </div>
             </div>
 
-            <!-- Immersive Hero Carousel (Slideshow) with 3D Cyber Console Aesthetic -->
-            <section class="hero-carousel" style="position: relative; width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid rgba(139, 92, 246, 0.3); background: #0d1327; box-shadow: var(--shadow-lg); height: 380px;">
+            <!-- Hero Carousel -->
+            <section class="hero-carousel" style="position: relative; width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-surface-elevated); box-shadow: var(--shadow-md); height: 360px;">
                 <div class="hero-track" id="hero-carousel-track" style="display: flex; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);">
                     
                     <!-- Slide 1: Mobile Legends -->
                     <a href="#game/mobile-legends" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
-                        <img src="img/mobilelgendsbangbang.jpg" alt="Mobile Legends Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; z-index: 1; transition: transform 0.5s ease;">
-                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(7, 10, 19, 0.95) 20%, rgba(139, 92, 246, 0.15) 100%); z-index: 2;"></div>
-                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 600px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
-                            <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
-                                <span class="badge popular" style="font-weight: 800; padding: 6px 12px; font-size: 12px; letter-spacing: 1px;">MOBILE LEGENDS</span>
-                                <span class="badge success" style="font-weight: 800; padding: 6px 12px; font-size: 12px; background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4);">⚡ 10.000+ Transaksi Sukses</span>
+                        <img src="img/mobilelgendsbangbang.jpg" alt="Mobile Legends Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1; transition: transform 0.5s ease;">
+                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                            <div style="margin-bottom: 12px;">
+                                <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3);">MOBILE LEGENDS</span>
                             </div>
-                            <h1 class="gradient-text" style="font-size: clamp(28px, 4vw, 42px); text-shadow: 0 0 20px rgba(139,92,246,0.3); font-family: var(--font-heading); font-weight: 800; margin-bottom: 16px; line-height: 1.2;">Isi Diamond MLBB Instan</h1>
-                            <p style="font-size: 15px; line-height: 1.7; color: var(--text-secondary); margin-bottom: 24px;">
-                                Top-up Diamond Mobile Legends: Bang Bang instan, murah, dan aman. Masukkan data akun Anda, pilih nominal, selesaikan pembayaran!
+                            <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Isi Diamond MLBB Instan</h1>
+                            <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                                Top-up Diamond Mobile Legends: Bang Bang langsung masuk. Pilih nominal, masukkan User ID, dan bayar dengan metode favorit Anda.
                             </p>
-                            <span class="btn-grad" style="border-radius: var(--radius-md); width: fit-content;">
-                                <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
+                            <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                                <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
                                 <span>Top Up Sekarang</span>
                             </span>
                         </div>
@@ -327,19 +225,18 @@ const homeView = {
 
                     <!-- Slide 2: Free Fire -->
                     <a href="#game/free-fire" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
-                        <img src="img/freefire.jpg" alt="Free Fire Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; z-index: 1; transition: transform 0.5s ease;">
-                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(7, 10, 19, 0.95) 20%, rgba(249, 115, 22, 0.15) 100%); z-index: 2;"></div>
-                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 600px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
-                            <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
-                                <span class="badge popular" style="font-weight: 800; padding: 6px 12px; font-size: 12px; letter-spacing: 1px; background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);">FREE FIRE</span>
-                                <span class="badge success" style="font-weight: 800; padding: 6px 12px; font-size: 12px; background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4);">⚡ 10.000+ Transaksi Sukses</span>
+                        <img src="img/freefire.jpg" alt="Free Fire Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1; transition: transform 0.5s ease;">
+                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                            <div style="margin-bottom: 12px;">
+                                <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(249, 115, 22, 0.15); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.3);">FREE FIRE</span>
                             </div>
-                            <h1 class="gradient-text" style="font-size: clamp(28px, 4vw, 42px); text-shadow: 0 0 20px rgba(249, 115, 22, 0.3); font-family: var(--font-heading); font-weight: 800; margin-bottom: 16px; line-height: 1.2;">Top Up Free Fire Murah</h1>
-                            <p style="font-size: 15px; line-height: 1.7; color: var(--text-secondary); margin-bottom: 24px;">
-                                Cukup masukkan Player ID Free Fire Anda, pilih nominal Diamond, dan dapatkan harga promo mingguan terendah otomatis 24 Jam!
+                            <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Top Up Free Fire Otomatis</h1>
+                            <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                                Cukup masukkan Player ID Free Fire Anda, pilih nominal Diamond, dan dapatkan harga promo langsung aktif 24 jam.
                             </p>
-                            <span class="btn-grad" style="border-radius: var(--radius-md); width: fit-content;">
-                                <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
+                            <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                                <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
                                 <span>Top Up Sekarang</span>
                             </span>
                         </div>
@@ -347,19 +244,18 @@ const homeView = {
 
                     <!-- Slide 3: Valorant -->
                     <a href="#game/valorant" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
-                        <img src="img/valorant.jpg" alt="Valorant Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; z-index: 1; transition: transform 0.5s ease;">
-                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(7, 10, 19, 0.95) 20%, rgba(239, 68, 68, 0.15) 100%); z-index: 2;"></div>
-                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 600px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
-                            <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
-                                <span class="badge popular" style="font-weight: 800; padding: 6px 12px; font-size: 12px; letter-spacing: 1px; background: linear-gradient(135deg, var(--danger) 0%, var(--accent) 100%);">VALORANT</span>
-                                <span class="badge success" style="font-weight: 800; padding: 6px 12px; font-size: 12px; background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.4);">⚡ 10.000+ Transaksi Sukses</span>
+                        <img src="img/valorant.jpg" alt="Valorant Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1; transition: transform 0.5s ease;">
+                        <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                        <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                            <div style="margin-bottom: 12px;">
+                                <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3);">VALORANT</span>
                             </div>
-                            <h1 class="gradient-text" style="font-size: clamp(28px, 4vw, 42px); text-shadow: 0 0 20px rgba(239, 68, 68, 0.3); font-family: var(--font-heading); font-weight: 800; margin-bottom: 16px; line-height: 1.2;">Beli Valorant Points</h1>
-                            <p style="font-size: 15px; line-height: 1.7; color: var(--text-secondary); margin-bottom: 24px;">
-                                Masukkan Riot ID + Tagline Anda, pilih nominal VP, dan VP akan langsung dikirim ke akun Anda secara instan 24 Jam.
+                            <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Beli Valorant Points</h1>
+                            <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                                Masukkan Riot ID beserta Tagline, pilih nominal VP, dan saldo VP akan langsung dikirim ke akun Riot Games Anda.
                             </p>
-                            <span class="btn-grad" style="border-radius: var(--radius-md); width: fit-content;">
-                                <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
+                            <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                                <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
                                 <span>Top Up Sekarang</span>
                             </span>
                         </div>
@@ -484,8 +380,7 @@ const homeView = {
                                             </div>
                                             <div class="game-card-overlay"></div>
                                             
-                                            <!-- Cyber Glow Floating Logo -->
-                                            <div class="game-card-logo-badge" style="position: absolute; top: 12px; left: 12px; z-index: 3; background: rgba(15, 19, 34, 0.9); backdrop-filter: blur(8px); padding: 6px; border-radius: 50%; border: 1px solid rgba(139, 92, 246, 0.4); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-glow);">
+                                            <div class="game-card-logo-badge" style="position: absolute; top: 12px; left: 12px; z-index: 3; background: var(--bg-surface-elevated); padding: 6px; border-radius: 50%; border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);">
                                                 ${logoHtml}
                                             </div>
                                             
@@ -530,9 +425,6 @@ const homeView = {
 
             // Initialize sliders
             initSliders();
-
-            // Initialize 3D dynamic tilt interaction
-            this.init3DTilt();
         };
 
         // Hero Carousel Logic
@@ -724,8 +616,8 @@ const homeView = {
             });
         });
 
-        // Initialize background canvas animations & dynamic cards
-        this.init3DGrid();
+        // Clean up any lingering background canvas
+        this.cleanupEffects();
         renderGroups();
 
         if (window.lucide) {
