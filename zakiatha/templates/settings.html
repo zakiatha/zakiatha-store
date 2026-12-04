@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="settings-layout" data-page="settings">
+    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+        <a href="/">Home</a>
+        <span>/</span>
+        <span style="color: var(--text-primary); font-weight:600;">Pengaturan Akun</span>
+    </div>
+
+    <div class="settings-header">
+        <i data-lucide="settings" style="width: 32px; height: 32px; color: var(--primary);"></i>
+        <h1 class="gradient-text">Pengaturan Akun</h1>
+    </div>
+
+    <!-- Profile Section -->
+    <div class="card-glass settings-section">
+        <div class="settings-section-title">
+            <i data-lucide="user" style="width: 20px; height: 20px; color: var(--primary);"></i>
+            Profil Saya
+        </div>
+
+        <div class="settings-info-row">
+            <span class="settings-info-label">Username</span>
+            <span class="settings-info-value">{{ user.username }}</span>
+        </div>
+        <div class="settings-info-row">
+            <span class="settings-info-label">Email</span>
+            <span class="settings-info-value">{{ user.gmail }}</span>
+        </div>
+        <div class="settings-info-row">
+            <span class="settings-info-label">No. Handphone</span>
+            <span class="settings-info-value">{% if user.phone.is_empty() %}-{% else %}{{ user.phone }}{% endif %}</span>
+        </div>
+        <div class="settings-info-row">
+            <span class="settings-info-label">Role</span>
+            <span class="settings-info-value">
+                <span class="badge {% if user.role == "admin" %}popular{% else %}status-success{% endif %}" style="font-size: 10px;">{{ user.role|upper }}</span>
+            </span>
+        </div>
+
+        <div style="margin-top: 20px; display: flex; gap: 12px;">
+            <button type="button" class="btn-grad" style="flex: 1; padding: 12px; margin: 0;" id="btn-edit-profile">
+                <i data-lucide="edit-3" style="width: 16px; height: 16px;"></i>
+                <span>Edit Profil</span>
+            </button>
+            <button type="button" class="btn-action-small danger" style="flex: 1; padding: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px;" id="btn-logout-settings">
+                <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
+                <span>Keluar Akun</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Edit Profile Form -->
+    <div class="card-glass settings-section" id="edit-profile-section" style="display: none;">
+        <div class="settings-section-title">
+            <i data-lucide="edit" style="width: 20px; height: 20px; color: var(--secondary);"></i>
+            Edit Profil
+        </div>
+        <div id="edit-profile-message" style="display: none; margin-bottom: 16px; padding: 10px; border-radius: var(--radius-sm);"></div>
+        <form id="edit-profile-form" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="edit-username">Username</label>
+                <input type="text" id="edit-username" class="form-input" value="{{ user.username }}" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="edit-email">Email</label>
+                <input type="email" id="edit-email" class="form-input" value="{{ user.gmail }}" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="edit-phone">No. Handphone</label>
+                <input type="text" id="edit-phone" class="form-input" value="{{ user.phone }}" placeholder="Contoh: 081234567890">
+            </div>
+            <div style="display: flex; gap: 12px;">
+                <button type="button" class="btn-action-small" id="btn-cancel-edit" style="flex: 1; padding: 12px;">Batal</button>
+                <button type="submit" class="btn-grad" style="flex: 1; padding: 12px;">
+                    <i data-lucide="save" style="width: 16px; height: 16px;"></i>
+                    Simpan
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Points Section -->
+    <div class="card-glass settings-section">
+        <div class="settings-points-bar">
+            <div class="pts-left">
+                <div class="pts-icon">
+                    <i data-lucide="coins" style="width: 20px; height: 20px;"></i>
+                </div>
+                <div>
+                    <div class="pts-label">Poin Saya</div>
+                    <div style="font-size: 11px; color: var(--text-secondary); margin-top: 1px;">Cashback 1% tiap transaksi sukses</div>
+                </div>
+            </div>
+            <div style="text-align: right;">
+                <span class="pts-value">{{ points_formatted }}</span>
+                <span class="pts-unit">Pts</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transaction Summary -->
+    <div class="card-glass settings-section">
+        <div class="settings-section-title">
+            <i data-lucide="receipt" style="width: 18px; height: 18px; color: var(--secondary);"></i>
+            Ringkasan Transaksi
+        </div>
+        <div class="settings-stats-row">
+            <div class="stat-cell">
+                <div class="stat-num" style="color: var(--secondary);">{{ total_tx }}</div>
+                <div class="stat-lbl">Total Transaksi</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-num" style="color: var(--success);">{{ success_tx }}</div>
+                <div class="stat-lbl">Sukses</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-num" style="color: var(--text-primary); font-size: 16px;">{{ total_spent_fmt }}</div>
+                <div class="stat-lbl">Total Belanja</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Order History Section -->
+    <div class="card-glass settings-section" style="grid-column: 1 / -1; width: 100%;">
+        <div class="settings-section-title" style="justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i data-lucide="history" style="width: 18px; height: 18px; color: var(--primary);"></i>
+                Riwayat Pesanan Saya
+            </div>
+            <button type="button" class="filter-toggle-btn" id="btn-toggle-filter" style="width: auto; padding: 6px 14px; font-size: 12px; border-radius: var(--radius-sm);">
+                <i data-lucide="filter" style="width: 14px; height: 14px; margin-right: 4px;"></i>
+                <span>Filter Pesanan</span>
+                <i data-lucide="chevron-down" class="chevron-icon" style="width: 14px; height: 14px; margin-left: 4px;"></i>
+            </button>
+        </div>
+
+        <div class="filter-collapsible" id="filter-collapsible-wrapper">
+            <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; background: rgba(255, 255, 255, 0.01); border: 1px solid var(--border-color); padding: 14px; border-radius: var(--radius-md); margin-top: 8px;">
+                <div class="form-group" style="margin-bottom: 0; flex: 2; min-width: 200px;">
+                    <label style="font-size: 10px; margin-bottom: 4px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase;">Cari Layanan / Produk</label>
+                    <input type="text" id="input-search-product" class="form-input" placeholder="Cari game, nominal, atau no. invoice..." style="height: 38px; font-size: 12px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
+                    <label style="font-size: 10px; margin-bottom: 4px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase;">Mulai Tanggal</label>
+                    <input type="date" id="input-filter-start-date" class="form-input" style="height: 38px; font-size: 12px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
+                    <label style="font-size: 10px; margin-bottom: 4px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase;">Sampai Tanggal</label>
+                    <input type="date" id="input-filter-end-date" class="form-input" style="height: 38px; font-size: 12px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 140px;">
+                    <label style="font-size: 10px; margin-bottom: 4px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase;">Status Transaksi</label>
+                    <select id="select-filter-status" class="form-input form-select" style="height: 38px; font-size: 12px;">
+                        <option value="ALL">Semua Status</option>
+                        <option value="PENDING">PENDING</option>
+                        <option value="SUCCESS">SUCCESS</option>
+                        <option value="FAILED">FAILED</option>
+                    </select>
+                </div>
+                <div style="display: flex; align-items: flex-end;">
+                    <button type="button" id="btn-reset-filters" class="btn-grad" style="height: 38px; padding: 0 16px; margin: 0; font-size: 12px;">
+                        <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
+                        <span>Reset</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice ID</th>
+                        <th>Tanggal</th>
+                        <th>Game</th>
+                        <th>Produk</th>
+                        <th>Total Bayar</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="settings-tx-tbody">
+                    {% if transactions.is_empty() %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 30px;">
+                            Belum ada riwayat pesanan.
+                        </td>
+                    </tr>
+                    {% else %}
+                    {% for tx in transactions %}
+                    <tr class="tx-row" data-search="{{ tx.invoice_id|lower }} {{ tx.game_name|lower }} {{ tx.product_name|lower }}" data-status="{{ tx.status }}" data-date="{{ tx.created_date_iso }}">
+                        <td style="font-weight: 700; font-family: monospace;">
+                            <a href="/invoice/{{ tx.invoice_id }}" style="color: var(--secondary);">{{ tx.invoice_id }}</a>
+                        </td>
+                        <td>{{ tx.created_at_wib }}</td>
+                        <td style="font-weight: 600;">{{ tx.game_name }}</td>
+                        <td>{{ tx.product_name }}</td>
+                        <td style="font-weight: 800; color: var(--secondary);">{{ tx.total_amount_fmt }}</td>
+                        <td><span class="badge {{ tx.status_badge_class }}">{{ tx.status_label }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Security / Change Password Section -->
+    <div class="card-glass settings-section">
+        <div class="settings-section-title">
+            <i data-lucide="shield" style="width: 20px; height: 20px; color: var(--warning);"></i>
+            Keamanan &amp; Kata Sandi
+        </div>
+        <div id="password-message" style="display: none; margin-bottom: 16px; padding: 10px; border-radius: var(--radius-sm);"></div>
+        <form id="change-password-form" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="current-password">Password Saat Ini</label>
+                <input type="password" id="current-password" class="form-input" placeholder="Masukkan password saat ini" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="new-password">Password Baru</label>
+                <input type="password" id="new-password" class="form-input" placeholder="Masukkan password baru (min. 6 karakter)" required minlength="6">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="confirm-password">Konfirmasi Password Baru</label>
+                <input type="password" id="confirm-password" class="form-input" placeholder="Ulangi password baru" required minlength="6">
+            </div>
+            <button type="submit" class="btn-grad" style="padding: 12px;">
+                <i data-lucide="lock" style="width: 16px; height: 16px;"></i>
+                <span>Ubah Password</span>
+            </button>
+        </form>
+    </div>
+
+    <!-- Danger Zone -->
+    <div class="card-glass settings-section danger-zone">
+        <div class="settings-section-title">
+            <i data-lucide="alert-triangle" style="width: 20px; height: 20px;"></i>
+            Zona Berbahaya
+        </div>
+        <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 16px;">
+            Menghapus akun akan menghilangkan semua data profil dan poin Anda secara permanen. Riwayat transaksi tetap tersimpan di sistem.
+        </p>
+        <button type="button" class="btn-action-small danger" style="width: 100%; padding: 12px; font-size: 14px;" id="btn-delete-account">
+            <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+            Hapus Akun Saya
+        </button>
+    </div>
+</div>
+{% endblock %}

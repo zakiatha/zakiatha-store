@@ -1,24 +1,14 @@
-# Sensitive & Configuration Files
+# Rust build artifacts
+/target/
+Cargo.lock
+
+# Local fallback data & environment secrets
+/data/
 .env
 .env.*
-*.env
-*.key
-*.pem
-chat.md
-supabase.schema.sql
-migrate-supabase.js
-test-again.js
-check-conn.js
+!.env.example
 
-# Dependencies & Build Files
-node_modules/
-package.json
-package-lock.json
-skills-lock.json
-.agents/
-
-# IDE & OS Files
-.vscode/
-Thumbs.db
+# OS & Editor
 .DS_Store
+Thumbs.db
 *.log

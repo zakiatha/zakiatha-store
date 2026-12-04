@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="auth-layout" data-page="login">
+    <div class="card-glass auth-card">
+        <div class="auth-header">
+            <h2>Masuk Akun</h2>
+            <p>Akses akun gamer Anda untuk transaksi cepat dan kumpulkan poin cashback.</p>
+        </div>
+
+        <div id="login-error-message" class="badge status-failed" style="display: none; width: 100%; padding: 10px; margin-bottom: 20px; font-size: 13px; text-transform: none; border-radius: var(--radius-sm);"></div>
+
+        <form id="login-form" style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="login-identifier">Username atau Gmail</label>
+                <input type="text" id="login-identifier" class="form-input" placeholder="Masukkan Username / Gmail terdaftar" required autocomplete="username">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="login-password">Password</label>
+                <input type="password" id="login-password" class="form-input" placeholder="Masukkan Password Anda" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="btn-grad" style="margin-top: 12px; padding: 14px;">
+                <i data-lucide="log-in" style="width: 18px; height: 18px;"></i>
+                <span>Masuk Sekarang</span>
+            </button>
+        </form>
+
+        <div class="auth-footer-link">
+            Belum punya akun? <a href="/register">Daftar Akun Baru</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

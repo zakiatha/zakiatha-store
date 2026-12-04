@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="admin-layout" data-page="admin" id="admin-root" data-games="{{ games_json }}" data-products="{{ products_json }}">
+    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+        <a href="/">Home</a>
+        <span>/</span>
+        <span style="color: var(--text-primary); font-weight:600;">Dashboard Admin</span>
+    </div>
+
+    <div class="panel-header-actions">
+        <h1 class="gradient-text" style="font-size: 32px;">Control Panel Administrator</h1>
+        <span class="badge popular" style="padding: 6px 12px; font-weight: 800; font-size: 12px;">RUST ADMIN ENGINE</span>
+    </div>
+
+    <!-- Statistics Grid -->
+    <section class="admin-stats-grid">
+        <div class="card-glass admin-stat-card">
+            <div class="admin-stat-label">Total Pendapatan</div>
+            <div class="admin-stat-val">{{ total_revenue_fmt }}</div>
+        </div>
+        <div class="card-glass admin-stat-card">
+            <div class="admin-stat-label">Transaksi Sukses</div>
+            <div class="admin-stat-val" style="color: var(--success);">{{ stats.success_count }}</div>
+        </div>
+        <div class="card-glass admin-stat-card">
+            <div class="admin-stat-label">Provider API Balance</div>
+            <div class="admin-stat-val" style="color: var(--secondary); font-size: 24px; padding-top: 6px;">{{ api_balance_fmt }}</div>
+        </div>
+        <div class="card-glass admin-stat-card">
+            <div class="admin-stat-label">Total Game Aktif</div>
+            <div class="admin-stat-val" style="color: var(--warning);">{{ stats.games_count }}</div>
+        </div>
+    </section>
+
+    <!-- Admin Tabs Container -->
+    <section class="card-glass admin-tab-container" style="padding: 0; overflow: hidden;">
+        <div class="admin-tabs">
+            <button type="button" class="admin-tab-btn active" data-tab="transactions">Daftar Transaksi</button>
+            <button type="button" class="admin-tab-btn" data-tab="games">Kelola Game</button>
+            <button type="button" class="admin-tab-btn" data-tab="products">Kelola Produk</button>
+            <button type="button" class="admin-tab-btn" data-tab="payments">Kelola Pembayaran</button>
+            <button type="button" class="admin-tab-btn" data-tab="users">Kelola User &amp; Poin</button>
+            <button type="button" class="admin-tab-btn" data-tab="vouchers">Kelola Voucher</button>
+            <button type="button" class="admin-tab-btn" data-tab="apiconfig">API Reseller 3rd Party</button>
+        </div>
+
+        <div style="padding: 32px;">
+            <!-- 1. TRANSACTIONS PANEL -->
+            <div class="admin-panel active" id="panel-transactions">
+                <h3 class="panel-title" style="margin-bottom: 20px;">Daftar Riwayat Pemesanan</h3>
+                <div class="search-box" style="margin-bottom: 20px; max-width: 100%; width: 100%; position: relative;">
+                    <i data-lucide="search" class="search-icon" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: var(--primary);"></i>
+                    <input type="text" id="admin-tx-search" class="form-input" placeholder="Cari transaksi berdasarkan invoice, game, akun, whatsapp, status..." style="width: 100%; padding-left: 48px; border-radius: var(--radius-full);">
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Invoice</th>
+                                <th>Tanggal</th>
+                                <th>Game/Layanan</th>
+                                <th>Data Akun</th>
+                                <th>Nominal</th>
+                                <th>WhatsApp</th>
+                                <th>Total Bayar</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-tx-table-body">
+                            {% if transactions.is_empty() %}
+                            <tr><td colspan="9" style="text-align:center; padding:28px; color:var(--text-secondary);">Belum ada transaksi.</td></tr>
+                            {% else %}
+                            {% for tx in transactions %}
+                            <tr class="admin-tx-row" data-search="{{ tx.invoice_id|lower }} {{ tx.game_name|lower }} {{ tx.product_name|lower }} {{ tx.account_target|lower }} {{ tx.whatsapp|lower }} {{ tx.status|lower }}">
+                                <td style="font-family:monospace; font-weight:700;"><a href="/invoice/{{ tx.invoice_id }}" style="color:var(--secondary);">{{ tx.invoice_id }}</a></td>
+                                <td style="font-size:12px;">{{ tx.created_at_wib }}</td>
+                                <td>{{ tx.game_name }}</td>
+                                <td style="font-size:12px;">{{ tx.account_target }}</td>
+                                <td>{{ tx.product_name }}</td>
+                                <td>{{ tx.whatsapp }}</td>
+                                <td style="font-weight:700; color:var(--secondary);">{{ tx.total_amount_fmt }}</td>
+                                <td><span class="badge {{ tx.status_badge_class }}">{{ tx.status }}</span></td>
+                                <td>
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                        {% if tx.status != "SUCCESS" %}
+                                        <button type="button" class="btn-action-small btn-tx-status" data-id="{{ tx.invoice_id }}" data-status="SUCCESS" style="color:var(--success);">Sukses</button>
+                                        {% endif %}
+                                        {% if tx.status != "FAILED" %}
+                                        <button type="button" class="btn-action-small danger btn-tx-status" data-id="{{ tx.invoice_id }}" data-status="FAILED">Gagal</button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. GAMES PANEL -->
+            <div class="admin-panel" id="panel-games">
+                <div class="panel-header-actions">
+                    <h3 class="panel-title">Pengelolaan Katalog Game</h3>
+                    <button type="button" class="btn-grad" id="btn-admin-add-game" style="padding: 8px 16px; font-size: 13px;">
+                        <i data-lucide="plus" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+                        Tambah Game Baru
+                    </button>
+                </div>
+
+                <div id="admin-game-form-container" class="card-glass" style="padding: 24px; margin-bottom: 24px; display: none; background: rgba(7, 10, 19, 0.4);">
+                    <h4 id="game-form-title" style="margin-bottom: 16px; font-size: 16px;" class="gradient-text">Tambah Game Baru</h4>
+                    <form id="admin-game-form" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <input type="hidden" id="form-game-id">
+                        <div class="form-group">
+                            <label for="form-game-name">Nama Game</label>
+                            <input type="text" id="form-game-name" class="form-input" placeholder="Contoh: Mobile Legends" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-game-slug">Slug (URL)</label>
+                            <input type="text" id="form-game-slug" class="form-input" placeholder="Contoh: mobile-legends" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-game-category">Kategori</label>
+                            <select id="form-game-category" class="form-input form-select" required>
+                                <option value="mobile">Mobile Games</option>
+                                <option value="pc">PC Games</option>
+                                <option value="voucher">Voucher</option>
+                                <option value="pulsa">Isi Pulsa</option>
+                                <option value="ewallet">E-Wallet</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-game-banner">URL / Path Banner</label>
+                            <input type="text" id="form-game-banner" class="form-input" placeholder="img/banner-mlbb.jpg" required>
+                        </div>
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label for="form-game-desc">Deskripsi Singkat</label>
+                            <textarea id="form-game-desc" class="form-input" style="min-height: 80px;" required></textarea>
+                        </div>
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label for="form-game-fields">Konfigurasi Input Akun (JSON)</label>
+                            <textarea id="form-game-fields" class="form-input" style="min-height: 80px; font-family: monospace;" required>[{"id":"userId","label":"Player ID","placeholder":"Masukkan Player ID","type":"text","required":true}]</textarea>
+                        </div>
+                        <div style="grid-column: span 2; display: flex; gap: 12px; justify-content: flex-end;">
+                            <button type="button" class="btn-action-small" id="btn-game-form-cancel" style="padding: 10px 20px;">Batal</button>
+                            <button type="submit" class="btn-grad" style="padding: 10px 20px;">Simpan Game</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Banner</th>
+                                <th>Nama Game</th>
+                                <th>Kategori</th>
+                                <th>Slug</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for g in games %}
+                            <tr>
+                                <td><img src="{{ g.banner_url() }}" alt="{{ g.name }}" style="width:56px; height:36px; object-fit:cover; border-radius:6px;"></td>
+                                <td style="font-weight:600;">{{ g.name }}</td>
+                                <td><span class="badge">{{ g.category }}</span></td>
+                                <td style="font-family:monospace; font-size:12px;">{{ g.slug }}</td>
+                                <td>
+                                    <span class="badge {% if g.is_active %}status-success{% else %}status-failed{% endif %}">
+                                        {% if g.is_active %}Aktif{% else %}Nonaktif{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                        <button type="button" class="btn-action-small btn-edit-game" data-id="{{ g.id }}">Edit</button>
+                                        <button type="button" class="btn-action-small btn-toggle-game" data-id="{{ g.id }}" data-active="{% if g.is_active %}false{% else %}true{% endif %}">
+                                            {% if g.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}
+                                        </button>
+                                        <button type="button" class="btn-action-small danger btn-delete-game" data-id="{{ g.id }}">Hapus</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 3. PRODUCTS PANEL -->
+            <div class="admin-panel" id="panel-products">
+                <div class="panel-header-actions">
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <h3 class="panel-title">Kelola Nominal Produk</h3>
+                        <select id="admin-product-game-selector" class="form-input form-select" style="max-width: 240px; padding: 8px 16px;">
+                            {% for g in games %}
+                            <option value="{{ g.id }}" {% if g.id == selected_game_id %}selected{% endif %}>{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="button" class="btn-grad" id="btn-admin-add-product" style="padding: 8px 16px; font-size: 13px;">
+                        <i data-lucide="plus" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+                        Tambah Nominal Baru
+                    </button>
+                </div>
+
+                <div id="admin-product-form-container" class="card-glass" style="padding: 24px; margin-bottom: 24px; display: none; background: rgba(7, 10, 19, 0.4);">
+                    <h4 id="product-form-title" style="margin-bottom: 16px; font-size: 16px;" class="gradient-text">Tambah Nominal Baru</h4>
+                    <form id="admin-product-form" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <input type="hidden" id="form-product-id">
+                        <div class="form-group">
+                            <label for="form-product-name">Nama Nominal</label>
+                            <input type="text" id="form-product-name" class="form-input" placeholder="Contoh: 86 Diamonds" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-product-price">Harga Jual (Rupiah)</label>
+                            <input type="number" id="form-product-price" class="form-input" placeholder="Contoh: 20000" required min="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="form-product-sku">Kode Unik Digiflazz (SKU)</label>
+                            <input type="text" id="form-product-sku" class="form-input" placeholder="Contoh: ml86" required>
+                        </div>
+                        <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="form-product-popular">
+                                <span class="slider-switch"></span>
+                            </label>
+                            <span style="font-size: 14px; font-weight: 600; color: var(--text-secondary);">Badge Populer</span>
+                        </div>
+                        <div style="grid-column: span 2; display: flex; gap: 12px; justify-content: flex-end;">
+                            <button type="button" class="btn-action-small" id="btn-product-form-cancel" style="padding: 10px 20px;">Batal</button>
+                            <button type="submit" class="btn-grad" style="padding: 10px 20px;">Simpan Produk</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nama Nominal</th>
+                                <th>Kode SKU</th>
+                                <th>Harga Coret</th>
+                                <th>Harga Jual</th>
+                                <th>Populer</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-products-table-body">
+                            {% for p in products %}
+                            <tr class="admin-product-row" data-game-id="{{ p.game_id }}">
+                                <td style="font-weight:600;">{{ p.name }}</td>
+                                <td style="font-family:monospace; font-size:12px;">{{ p.buyer_sku_code }}</td>
+                                <td style="text-decoration:line-through; color:var(--text-muted);">{{ p.original_price_fmt }}</td>
+                                <td style="font-weight:700; color:var(--secondary);">{{ p.price_fmt }}</td>
+                                <td>{% if p.is_popular %}<span class="badge popular">Populer</span>{% else %}-{% endif %}</td>
+                                <td><span class="badge {% if p.is_active %}status-success{% else %}status-failed{% endif %}">{% if p.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+                                <td>
+                                    <div style="display:flex; gap:6px;">
+                                        <button type="button" class="btn-action-small btn-edit-product" data-id="{{ p.id }}">Edit</button>
+                                        <button type="button" class="btn-action-small danger btn-delete-product" data-id="{{ p.id }}">Hapus</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 4. PAYMENTS PANEL -->
+            <div class="admin-panel" id="panel-payments">
+                <h3 class="panel-title" style="margin-bottom: 20px;">Kelola Metode Pembayaran</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Kode</th>
+                                <th>Nama Channel</th>
+                                <th>Tipe</th>
+                                <th>Biaya Admin</th>
+                                <th>Keterangan</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for pm in payments %}
+                            <tr>
+                                <td style="font-family:monospace; font-weight:700;">{{ pm.code }}</td>
+                                <td style="font-weight:600;">{{ pm.name }}</td>
+                                <td><span class="badge">{{ pm.method_type }}</span></td>
+                                <td>{{ pm.fee_display }}</td>
+                                <td style="font-size:12px; color:var(--text-secondary);">{{ pm.info }}</td>
+                                <td><span class="badge {% if pm.is_active %}status-success{% else %}status-failed{% endif %}">{% if pm.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+                                <td>
+                                    <button type="button" class="btn-action-small btn-toggle-payment" data-id="{{ pm.id }}" data-active="{% if pm.is_active %}false{% else %}true{% endif %}">
+                                        {% if pm.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 5. USERS & POINTS PANEL -->
+            <div class="admin-panel" id="panel-users">
+                <h3 class="panel-title" style="margin-bottom: 20px;">Kelola User &amp; Poin Belanja</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>No. HP</th>
+                                <th>Role</th>
+                                <th>Saldo Poin</th>
+                                <th>Update Poin</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for u in users %}
+                            <tr>
+                                <td style="font-weight:700;">{{ u.username }}</td>
+                                <td>{{ u.gmail }}</td>
+                                <td>{{ u.phone }}</td>
+                                <td><span class="badge {% if u.role == "admin" %}popular{% else %}status-success{% endif %}">{{ u.role|upper }}</span></td>
+                                <td style="font-weight:700; color:var(--secondary);">{{ u.points_fmt }} Pts</td>
+                                <td>
+                                    <div style="display:flex; gap:6px; align-items:center;">
+                                        <input type="number" class="form-input input-user-points" data-username="{{ u.username }}" value="{{ u.points }}" min="0" style="width:110px; padding:6px 10px; font-size:12px;">
+                                        <button type="button" class="btn-action-small btn-save-points" data-username="{{ u.username }}">Simpan</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 6. VOUCHERS PANEL -->
+            <div class="admin-panel" id="panel-vouchers">
+                <div class="panel-header-actions">
+                    <h3 class="panel-title">Kelola Kode Voucher Diskon</h3>
+                    <button type="button" class="btn-grad" id="btn-admin-add-voucher" style="padding: 8px 16px; font-size: 13px;">
+                        <i data-lucide="plus" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+                        Tambah Voucher
+                    </button>
+                </div>
+
+                <div id="admin-voucher-form-container" class="card-glass" style="padding: 24px; margin-bottom: 24px; display: none; background: rgba(7, 10, 19, 0.4);">
+                    <form id="admin-voucher-form" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <input type="hidden" id="form-voucher-id">
+                        <div class="form-group">
+                            <label for="form-voucher-code">Kode Voucher</label>
+                            <input type="text" id="form-voucher-code" class="form-input" placeholder="Contoh: PROMO20" style="text-transform: uppercase;" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-voucher-type">Tipe Potongan</label>
+                            <select id="form-voucher-type" class="form-input form-select">
+                                <option value="percent">Persen (%)</option>
+                                <option value="flat">Nominal Tetap (Rp)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-voucher-value">Nilai Potongan</label>
+                            <input type="number" id="form-voucher-value" class="form-input" placeholder="10 atau 5000" min="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="form-voucher-max">Batas Pemakaian</label>
+                            <input type="number" id="form-voucher-max" class="form-input" value="100" min="1" required>
+                        </div>
+                        <div style="grid-column: span 2; display: flex; gap: 12px; justify-content: flex-end;">
+                            <button type="button" class="btn-action-small" id="btn-voucher-form-cancel" style="padding: 10px 20px;">Batal</button>
+                            <button type="submit" class="btn-grad" style="padding: 10px 20px;">Simpan Voucher</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Kode</th>
+                                <th>Tipe</th>
+                                <th>Potongan</th>
+                                <th>Kuota Terpakai</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in vouchers %}
+                            <tr>
+                                <td style="font-family:monospace; font-weight:700;">{{ v.code }}</td>
+                                <td>{{ v.voucher_type }}</td>
+                                <td style="font-weight:700; color:var(--success);">{{ v.value_display }}</td>
+                                <td>{{ v.usage_count }} / {{ v.max_usage }}</td>
+                                <td><span class="badge {% if v.is_active %}status-success{% else %}status-failed{% endif %}">{% if v.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+                                <td>
+                                    <button type="button" class="btn-action-small danger btn-delete-voucher" data-id="{{ v.id }}">Hapus</button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 7. API CONFIG & LOGS PANEL -->
+            <div class="admin-panel" id="panel-apiconfig">
+                <div class="panel-header-actions" style="margin-bottom: 20px;">
+                    <h3 class="panel-title">Konfigurasi API Reseller 3rd Party</h3>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn-grad" id="btn-sync-products" style="padding: 8px 16px; font-size: 13px;">Sinkronkan Produk API</button>
+                        <button type="button" class="btn-action-small danger" id="btn-clear-api-logs" style="padding: 8px 16px;">Bersihkan Log</button>
+                    </div>
+                </div>
+
+                <form id="admin-apiconfig-form" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px;">
+                    <div class="form-group">
+                        <label for="form-api-provider">Nama Provider</label>
+                        <input type="text" id="form-api-provider" class="form-input" value="{{ api_config.provider_name }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="form-api-url">Base API URL</label>
+                        <input type="text" id="form-api-url" class="form-input" value="{{ api_config.api_url }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="form-api-key">API Key</label>
+                        <input type="password" id="form-api-key" class="form-input" value="{{ api_config.api_key }}" placeholder="Masukkan API Key provider">
+                    </div>
+                    <div class="form-group">
+                        <label for="form-api-secret">Secret Key</label>
+                        <input type="password" id="form-api-secret" class="form-input" value="{{ api_config.secret_key }}" placeholder="Masukkan Secret Key">
+                    </div>
+                    <div class="form-group">
+                        <label for="form-api-balance">Saldo Reseller (Rp)</label>
+                        <input type="number" id="form-api-balance" class="form-input" value="{{ api_config.balance }}" min="0" required>
+                    </div>
+                    <div style="display:flex; align-items:flex-end;">
+                        <button type="submit" class="btn-grad" style="padding: 12px 24px;">Simpan Konfigurasi API</button>
+                    </div>
+                </form>
+
+                <h4 style="margin-bottom: 12px;">Log Request &amp; Callback API</h4>
+                <div style="display:flex; flex-direction:column; gap:12px; max-height: 420px; overflow-y:auto;">
+                    {% if api_logs.is_empty() %}
+                    <p style="color:var(--text-secondary); font-size:13px;">Belum ada log API tercatat.</p>
+                    {% else %}
+                    {% for log in api_logs %}
+                    <div class="card-glass" style="padding: 14px; font-size: 12px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                            <strong style="color:var(--primary);">{{ log.action }}</strong>
+                            <span style="color:var(--text-muted);">{{ log.timestamp_wib }}</span>
+                        </div>
+                        <pre style="white-space:pre-wrap; font-size:11px; color:var(--text-secondary); margin:0 0 8px 0;">REQ: {{ log.request }}</pre>
+                        <pre style="white-space:pre-wrap; font-size:11px; color:var(--success); margin:0;">RES: {{ log.response }}</pre>
+                    </div>
+                    {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

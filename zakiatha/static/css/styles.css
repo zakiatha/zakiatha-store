@@ -3886,3 +3886,10 @@ input:checked + .slider-switch:before {
 
 
 
+
+/* Rust SSR helper styles */
+.footer-contact-link { color: var(--text-secondary); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: color var(--transition-fast); }
+.footer-contact-link:hover { color: var(--primary); }
+.hero-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.4); cursor: pointer; transition: all 0.3s ease; }
+.hero-dot.active { width: 24px; border-radius: 999px; background: var(--primary); }
+

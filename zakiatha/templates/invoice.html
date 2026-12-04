@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="invoice-layout" data-page="invoice" data-invoice-id="{{ invoice_id }}" data-status="{{ status }}" data-expires-at="{{ expires_at_iso }}">
+    <!-- Breadcrumb -->
+    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+        <a href="/">Home</a>
+        <span>/</span>
+        <span>Invoice</span>
+        <span>/</span>
+        <span style="color: var(--text-primary); font-weight:600;">{{ invoice_id }}</span>
+    </div>
+
+    <!-- Status Banner -->
+    <div class="invoice-status-banner {{ status_class }}">
+        <i data-lucide="{{ status_icon }}" style="width: 36px; height: 36px;"></i>
+        <div class="invoice-status-title">{{ status_title }}</div>
+
+        {% if status == "PENDING" %}
+        <div style="font-size: 13px; color: var(--text-secondary);">Batas Waktu Pembayaran Anda:</div>
+        <div class="invoice-timer" id="invoice-countdown-timer">00:00:00</div>
+        {% endif %}
+    </div>
+
+    <!-- Payment Instructions / Result -->
+    {% if status == "PENDING" %}
+        {% if payment_method_type == "qris" || payment_method_type == "ewallet" %}
+        <div class="card-glass payment-instructions-box">
+            <h3 style="font-size: 16px; font-weight: 800;">Scan Kode QRIS / Pembayaran {{ payment_method_name }}</h3>
+            <div class="qris-code-container">
+                <svg width="180" height="180" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="2" y="2" width="96" height="96" rx="6" stroke="#000000" stroke-width="3"/>
+                    <rect x="10" y="10" width="24" height="24" rx="2" fill="#000000"/>
+                    <rect x="15" y="15" width="14" height="14" rx="1" fill="#FFFFFF"/>
+                    <rect x="18" y="18" width="8" height="8" fill="#000000"/>
+                    <rect x="66" y="10" width="24" height="24" rx="2" fill="#000000"/>
+                    <rect x="71" y="15" width="14" height="14" rx="1" fill="#FFFFFF"/>
+                    <rect x="74" y="18" width="8" height="8" fill="#000000"/>
+                    <rect x="10" y="66" width="24" height="24" rx="2" fill="#000000"/>
+                    <rect x="15" y="71" width="14" height="14" rx="1" fill="#FFFFFF"/>
+                    <rect x="18" y="74" width="8" height="8" fill="#000000"/>
+                    <rect x="38" y="38" width="24" height="24" rx="4" fill="#8b5cf6"/>
+                    <text x="50" y="52" font-family="sans-serif" font-size="7" font-weight="900" fill="#FFFFFF" text-anchor="middle">QRIS</text>
+                    <rect x="40" y="12" width="6" height="6" fill="#000000"/>
+                    <rect x="52" y="16" width="6" height="6" fill="#000000"/>
+                    <rect x="44" y="26" width="10" height="6" fill="#000000"/>
+                    <rect x="12" y="42" width="6" height="10" fill="#000000"/>
+                    <rect x="22" y="50" width="8" height="6" fill="#000000"/>
+                    <rect x="42" y="68" width="8" height="8" fill="#000000"/>
+                    <rect x="52" y="78" width="10" height="6" fill="#000000"/>
+                    <rect x="74" y="42" width="12" height="6" fill="#000000"/>
+                    <rect x="68" y="52" width="6" height="10" fill="#000000"/>
+                    <rect x="78" y="72" width="8" height="8" fill="#000000"/>
+                </svg>
+            </div>
+            <p style="font-size: 12px; color: var(--text-secondary); max-width: 340px; line-height: 1.5;">
+                Buka aplikasi DANA, OVO, GoPay, LinkAja, ShopeePay, atau Mobile Banking Anda, pilih menu scan/pay, lalu arahkan kamera ke kode QR di atas.
+            </p>
+        </div>
+        {% else if payment_method_type == "va" %}
+        <div class="card-glass payment-instructions-box">
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 4px;">Transfer ke Virtual Account</h3>
+            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Salin nomor Virtual Account di bawah ini:</p>
+            <div class="va-copy-box">
+                <div class="va-number" id="va-number-text">{{ va_number }}</div>
+                <button type="button" class="btn-copy" data-copy-target="va-number-text">
+                    <i data-lucide="copy" style="width: 14px; height: 14px; display: inline; margin-right: 4px; vertical-align: middle;"></i>
+                    <span>Salin</span>
+                </button>
+            </div>
+            <div style="text-align: left; width: 100%; font-size: 12px; color: var(--text-secondary); margin-top: 16px; display: flex; flex-direction: column; gap: 8px;">
+                <p><strong>Cara Pembayaran:</strong></p>
+                <p>1. Masuk ke M-Banking atau ATM pilihan Anda.</p>
+                <p>2. Pilih menu <strong>Transfer</strong> &gt; <strong>Virtual Account</strong>.</p>
+                <p>3. Masukkan nomor VA di atas lalu pastikan nominal sesuai tagihan.</p>
+            </div>
+        </div>
+        {% else %}
+        <div class="card-glass payment-instructions-box">
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 4px;">Tunjukkan Kode Bayar di Kasir</h3>
+            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Sebutkan kode pembayaran ini ke kasir {{ payment_method_name }}:</p>
+            <div class="va-copy-box">
+                <div class="va-number" id="retail-code-text" style="letter-spacing: 2px;">{{ retail_code }}</div>
+                <button type="button" class="btn-copy" data-copy-target="retail-code-text">
+                    <i data-lucide="copy" style="width: 14px; height: 14px; display: inline; margin-right: 4px; vertical-align: middle;"></i>
+                    <span>Salin</span>
+                </button>
+            </div>
+        </div>
+        {% endif %}
+    {% else if status == "SUCCESS" %}
+        <div class="card-glass payment-instructions-box" style="border-color: var(--success); background: rgba(16, 185, 129, 0.02);">
+            <i data-lucide="check-circle" style="width: 48px; height: 48px; color: var(--success);"></i>
+            <h3 style="font-size: 18px; font-weight: 800; color: var(--success);">
+                {% if is_voucher_product %}Pembayaran Sukses!{% else %}Pesanan di Proses!{% endif %}
+            </h3>
+            {% if is_voucher_product %}
+            <p style="font-size: 13px; color: var(--text-secondary); max-width: 420px;">
+                Pembayaran telah diverifikasi. Kode voucher belanja Anda terbit di bawah ini:
+            </p>
+            <div style="background: rgba(16, 185, 129, 0.1); padding: 12px 24px; border-radius: var(--radius-sm); border: 1px solid rgba(16, 185, 129, 0.2); font-family: monospace; font-size: 14px; font-weight: 700; color: var(--success); width: 100%; max-width: 400px; text-align: center;">
+                KODE VOUCHER / SN: {{ voucher_sn }}
+            </div>
+            {% else %}
+            <p style="font-size: 13px; color: var(--text-secondary); max-width: 420px;">
+                Pembayaran telah berhasil diverifikasi. Pesanan top-up Anda sedang diproses otomatis ke akun tujuan.
+            </p>
+            {% endif %}
+            <a href="/" class="btn-grad" style="padding: 10px 24px; font-size: 14px; margin-top: 8px;">
+                <i data-lucide="home" style="width: 16px; height: 16px;"></i>
+                <span>Belanja Lagi</span>
+            </a>
+        </div>
+    {% else %}
+        <div class="card-glass payment-instructions-box" style="border-color: var(--danger); background: rgba(239, 68, 68, 0.02);">
+            <i data-lucide="alert-triangle" style="width: 48px; height: 48px; color: var(--danger);"></i>
+            <h3 style="font-size: 18px; font-weight: 800; color: var(--danger);">Pesanan Gagal</h3>
+            <p style="font-size: 13px; color: var(--text-secondary); max-width: 420px;">
+                Batas waktu pembayaran habis atau transaksi dibatalkan. Poin dan kuota voucher yang dipakai telah dikembalikan secara otomatis.
+            </p>
+            <a href="/" class="btn-grad" style="padding: 10px 24px; font-size: 14px; margin-top: 8px;">
+                <i data-lucide="rotate-ccw" style="width: 16px; height: 16px;"></i>
+                <span>Buat Pesanan Baru</span>
+            </a>
+        </div>
+    {% endif %}
+
+    <!-- Details Invoice Table -->
+    <div class="card-glass invoice-details">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; flex-wrap: wrap; gap: 12px;">
+            <h3 style="font-size: 18px; font-weight: 800; margin: 0;" class="gradient-text">Rincian Transaksi</h3>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <a href="https://wa.me/?text=Halo,%20berikut%20bukti%20transaksi%20ZakiTopup%20saya:%20No.%20Invoice%20{{ invoice_id }}%20-%20Total:%20{{ total_amount_fmt }}" target="_blank" rel="noopener noreferrer" class="btn-grad" style="padding: 6px 14px; font-size: 12px; height: auto; margin: 0; display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #16a34a, #15803d); text-decoration: none;">
+                    <i data-lucide="message-circle" style="width: 14px; height: 14px;"></i>
+                    <span>Bagikan ke WA</span>
+                </a>
+                <button type="button" id="btn-print-pdf" class="btn-grad" style="padding: 6px 14px; font-size: 12px; height: auto; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+                    <i data-lucide="printer" style="width: 14px; height: 14px;"></i>
+                    <span>Cetak Struk / PDF</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">No. Invoice</div>
+            <div style="font-weight: 700; font-family: monospace;">{{ invoice_id }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Tanggal Pemesanan</div>
+            <div>{{ created_at_wib }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Kategori Game/Layanan</div>
+            <div style="font-weight: 600;">{{ game_name }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Data Target</div>
+            <div style="font-weight: 700; color: var(--primary);">{{ account_target }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Nominal Item</div>
+            <div style="font-weight: 600;">{{ product_name }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Metode Pembayaran</div>
+            <div>{{ payment_method_name }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">No WhatsApp Anda</div>
+            <div>{{ whatsapp }}</div>
+        </div>
+
+        <div class="invoice-row" style="margin-top: 12px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
+            <div style="color: var(--text-secondary);">Harga Produk</div>
+            <div>{{ base_price_fmt }}</div>
+        </div>
+        <div class="invoice-row">
+            <div style="color: var(--text-secondary);">Biaya Layanan/Admin</div>
+            <div>{{ admin_fee_fmt }}</div>
+        </div>
+        {% if discount_amount > 0 %}
+        <div class="invoice-row" style="color: var(--success); font-weight: 600;">
+            <div>Diskon Voucher ({{ voucher_code }})</div>
+            <div>- {{ discount_fmt }}</div>
+        </div>
+        {% endif %}
+        {% if points_used > 0 %}
+        <div class="invoice-row" style="color: var(--success); font-weight: 600;">
+            <div>Potongan Poin Belanja</div>
+            <div>- {{ points_used_fmt }}</div>
+        </div>
+        {% endif %}
+
+        <div class="invoice-row-total">
+            <div>Total Tagihan</div>
+            <div style="font-size: 22px;">{{ total_amount_fmt }}</div>
+        </div>
+
+        {% if has_user && points_earned > 0 %}
+        <div class="invoice-row" style="border-top: 1px solid var(--border-color); color: var(--secondary); font-weight: 700; padding-top: 12px;">
+            <div>Cashback Poin (Jika Sukses)</div>
+            <div>+ {{ points_earned_fmt }} Pts</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Payment Gateway Simulator -->
+    {% if status == "PENDING" %}
+    <div class="simulation-panel">
+        <div class="simulation-panel-title">
+            <i data-lucide="sliders" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+            <span>Payment Gateway Simulator (Third-Party API Hook)</span>
+        </div>
+        <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; max-width: 500px; margin-left: auto; margin-right: auto;">
+            Mensimulasikan callback status transaksi sukses/gagal dari server Reseller API. Perubahan status diproses atomik di PostgreSQL termasuk poin dan voucher.
+        </p>
+
+        <div class="simulation-buttons">
+            <button type="button" class="btn-sim success" id="btn-sim-pay-success">
+                <i data-lucide="check" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+                Simulasikan Bayar Sukses
+            </button>
+            <button type="button" class="btn-sim failed" id="btn-sim-pay-failed">
+                <i data-lucide="x" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>
+                Simulasikan Bayar Gagal
+            </button>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

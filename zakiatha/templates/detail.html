@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div data-page="detail" id="detail-page-root" data-bootstrap="{{ bootstrap_json }}">
+    <div class="detail-layout">
+        <!-- Left Column: Game Info & Instructions -->
+        <aside class="detail-game-sidebar">
+            <div class="card-glass detail-game-card">
+                <img src="{{ banner_url }}" alt="{{ game.name }}" class="detail-banner">
+                <h1 class="detail-game-title">{{ game.name }}</h1>
+                <p class="detail-game-desc">{{ game.description }}</p>
+
+                <div class="help-box">
+                    <h4 class="help-box-title">
+                        <i data-lucide="help-circle" style="width: 16px; height: 16px; color: var(--primary);"></i>
+                        <span>Petunjuk Pengisian</span>
+                    </h4>
+                    <p class="help-box-content">{{ instructions }}</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Column: 4-Step Topup Wizard -->
+        <div class="detail-steps">
+            <div class="card-glass step-wizard-bar" style="margin-bottom: 20px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="step-wizard-item active" id="wizard-step-1">
+                    <span class="wizard-circle">1</span>
+                    <span class="wizard-label">Akun</span>
+                </div>
+                <div class="wizard-connector"></div>
+                <div class="step-wizard-item" id="wizard-step-2">
+                    <span class="wizard-circle">2</span>
+                    <span class="wizard-label">Nominal</span>
+                </div>
+                <div class="wizard-connector"></div>
+                <div class="step-wizard-item" id="wizard-step-3">
+                    <span class="wizard-circle">3</span>
+                    <span class="wizard-label">Metode</span>
+                </div>
+                <div class="wizard-connector"></div>
+                <div class="step-wizard-item" id="wizard-step-4">
+                    <span class="wizard-circle">4</span>
+                    <span class="wizard-label">Beli</span>
+                </div>
+            </div>
+
+            <!-- Step 1: Account Fields -->
+            <div class="card-glass step-card" id="step-account">
+                <div class="step-header" style="display: flex; justify-content: space-between; align-items: center; width: 100%; flex-wrap: wrap; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <div class="step-num">1</div>
+                        <h2 class="step-title" style="margin: 0;">Masukkan Data Akun</h2>
+                    </div>
+                    <button type="button" id="btn-show-id-guide" style="background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.3); color: var(--primary); font-size: 11px; padding: 4px 10px; border-radius: var(--radius-full); cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                        <i data-lucide="help-circle" style="width: 14px; height: 14px;"></i>
+                        <span>Petunjuk User ID</span>
+                    </button>
+                </div>
+                <div class="step-content">
+                    <div id="dynamic-fields-container">
+                        {% for field in game.fields %}
+                        <div class="form-group">
+                            <label for="input-{{ field.id }}">{{ field.label }}</label>
+                            {% if field.field_type == "select" %}
+                            <select id="input-{{ field.id }}" data-field-id="{{ field.id }}" class="form-input form-select game-input" {% if field.required %}required{% endif %}>
+                                <option value="" disabled selected>Pilih {{ field.label }}</option>
+                                {% for opt in field.options %}
+                                <option value="{{ opt }}">{{ opt }}</option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            <input type="text" id="input-{{ field.id }}" data-field-id="{{ field.id }}" class="form-input game-input" placeholder="{{ field.placeholder }}" {% if field.required %}required{% endif %}>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div id="pulsa-prefix-warning" style="display: none; font-size: 12px; color: var(--danger); margin-top: 6px; font-weight: 600;"></div>
+                </div>
+            </div>
+
+            <!-- Step 2: Nominal Grid -->
+            <div class="card-glass step-card" id="step-nominals">
+                <div class="step-header">
+                    <div class="step-num">2</div>
+                    <h2 class="step-title">Pilih Nominal Top-Up</h2>
+                </div>
+                <div class="step-content">
+                    {% if products.is_empty() %}
+                    <p style="color: var(--text-secondary); padding: 20px; text-align: center;">Tidak ada produk tersedia.</p>
+                    {% else %}
+                    <div class="nominal-filter-tabs" id="nominal-tabs-wrapper">
+                        <button type="button" class="nominal-tab-btn active" data-cat="all">Semua Nominal</button>
+                        <button type="button" class="nominal-tab-btn" data-cat="pass">Pass / Membership</button>
+                        <button type="button" class="nominal-tab-btn" data-cat="reguler">Diamond / Saldo</button>
+                    </div>
+                    <div class="product-grid" id="product-grid-container">
+                        {% for prod in products %}
+                        <div class="product-card stagger-card" data-id="{{ prod.id }}" data-subcat="{{ prod.sub_category }}">
+                            {% if prod.is_popular %}
+                            <div class="product-card-badge-container"><span class="badge popular">Populer</span></div>
+                            {% else if prod.is_best_value %}
+                            <div class="product-card-badge-container"><span class="badge best-value">Best Value</span></div>
+                            {% endif %}
+                            <div class="product-card-title">{{ prod.name }}</div>
+                            <div class="product-card-price-wrapper">
+                                {% if prod.has_discount %}
+                                <div class="product-card-original-price">{{ prod.original_price_formatted }}</div>
+                                {% endif %}
+                                <div class="product-card-price">{{ prod.price_formatted }}</div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Step 3: Payment Methods & Points -->
+            <div class="card-glass step-card" id="step-payment">
+                <div class="step-header">
+                    <div class="step-num">3</div>
+                    <h2 class="step-title">Pilih Metode Pembayaran</h2>
+                </div>
+                <div class="step-content">
+                    <div id="payment-methods-container">
+                        <p style="color: var(--text-secondary); text-align: center; padding: 20px;">Silakan pilih nominal top-up terlebih dahulu untuk melihat metode pembayaran dan harga.</p>
+                    </div>
+                    {% if user_points > 0 %}
+                    <div id="points-usage-container" style="display: none; margin-top: 20px;">
+                        <div class="points-use-box">
+                            <div class="points-use-left">
+                                <span class="points-use-title">Gunakan Poin Belanja</span>
+                                <span class="points-use-desc">Poin Anda: <strong>{{ user_points_formatted }} Pts</strong> (1 Pts = Rp 1)</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="toggle-use-points">
+                                <span class="slider-switch"></span>
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Step 4: Contact, Voucher & Purchase -->
+            <div class="card-glass step-card" id="step-purchase">
+                <div class="step-header">
+                    <div class="step-num">4</div>
+                    <h2 class="step-title">Konfirmasi &amp; Beli</h2>
+                </div>
+                <div class="step-content" style="display: flex; flex-direction: column; gap: 20px;">
+                    <div class="form-group" id="detail-voucher-container">
+                        <label for="detail-voucher-input">Kode Voucher (Opsional)</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="detail-voucher-input" class="form-input" placeholder="Contoh: PROMO10" style="text-transform: uppercase;">
+                            <button type="button" id="btn-apply-voucher" class="btn-grad" style="padding: 12px 20px; margin: 0; white-space: nowrap; height: auto;">Gunakan</button>
+                        </div>
+                        <div id="detail-voucher-message" style="font-size: 11px; margin-top: 6px; display: none; font-weight: 600;"></div>
+                    </div>
+
+                    <div id="checkout-summary-container" style="display: none; padding: 16px; border: 1px dashed var(--border-color); border-radius: var(--radius-md); background: rgba(255,255,255,0.02); flex-direction: column; gap: 8px;"></div>
+
+                    <div class="form-group">
+                        <label for="customer-whatsapp">Nomor WhatsApp</label>
+                        <input type="tel" id="customer-whatsapp" class="form-input" placeholder="Contoh: 081234567890" required>
+                        <p style="font-size: 11px; color: var(--text-muted);">Invoice dan bukti pembayaran akan dikirimkan ke nomor WhatsApp ini.</p>
+                    </div>
+
+                    <button type="button" id="btn-submit-order" class="btn-grad" style="width: 100%; padding: 16px;">
+                        <span>Beli Sekarang</span>
+                    </button>
+
+                    <div class="trust-guarantee-box" style="margin-top: 8px; padding: 12px; background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.15); border-radius: var(--radius-md); text-align: center;">
+                        <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--success); margin-bottom: 6px;">
+                            <i data-lucide="shield-check" style="width: 16px; height: 16px;"></i>
+                            <span>Transaksi 100% Aman &amp; Diverifikasi Server</span>
+                        </div>
+                        <p style="font-size: 10px; color: var(--text-muted); margin: 0;">
+                            Didukung oleh mitra pembayaran resmi: QRIS, DANA, OVO, GoPay, ShopeePay, Virtual Account Bank &amp; Retail.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Checkout Confirmation Modal -->
+    <div id="checkout-modal" class="modal-overlay">
+        <div class="card-glass modal-card">
+            <button type="button" id="btn-modal-close" class="modal-close-btn" aria-label="Tutup">
+                <i data-lucide="x" style="width: 24px; height: 24px;"></i>
+            </button>
+            <h3 class="modal-title gradient-text">Detail Pembelian</h3>
+            <div id="modal-content">
+                <div class="modal-details" id="checkout-details-table"></div>
+                <div class="modal-actions">
+                    <button type="button" id="btn-modal-cancel" class="modal-btn-cancel">Batal</button>
+                    <button type="button" id="btn-modal-confirm" class="modal-btn-confirm">Konfirmasi &amp; Bayar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Guide / Warning Modal -->
+    <div id="warning-modal" class="modal-overlay" style="z-index: 2000;">
+        <div class="card-glass modal-card" style="max-width: 420px; text-align: center; padding: 32px; border-color: rgba(245, 158, 11, 0.3);">
+            <i data-lucide="info" style="width: 44px; height: 44px; color: var(--primary); margin: 0 auto 16px auto;"></i>
+            <h3 id="warning-modal-title" style="font-size: 20px; font-weight: 800; margin-bottom: 12px; color: var(--text-primary);">Informasi</h3>
+            <p id="warning-modal-message" style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 24px;">{{ instructions }}</p>
+            <button type="button" class="btn-grad" id="btn-warning-ok" style="width: 100%; margin: 0; padding: 12px;">Mengerti</button>
+        </div>
+    </div>
+</div>
+{% endblock %}

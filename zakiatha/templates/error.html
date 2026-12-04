@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card-glass" style="max-width: 520px; margin: 64px auto; text-align: center; padding: 48px; border-color: rgba(239, 68, 68, 0.3);">
+    <i data-lucide="alert-triangle" style="width: 56px; height: 56px; color: var(--danger); margin: 0 auto 16px auto;"></i>
+    <div style="font-size: 13px; font-weight: 700; color: var(--danger); letter-spacing: 1px; margin-bottom: 6px;">ERROR {{ code }}</div>
+    <h1 style="font-size: 26px; margin-bottom: 12px;">{{ heading }}</h1>
+    <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 24px;">{{ message }}</p>
+    <a href="{{ cta_href }}" class="btn-grad" style="padding: 12px 28px; font-size: 14px;">
+        <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i>
+        <span>{{ cta_label }}</span>
+    </a>
+</div>
+{% endblock %}

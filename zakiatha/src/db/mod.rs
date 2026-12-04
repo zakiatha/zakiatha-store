@@ -1,0 +1,197 @@
+pub mod local;
+pub mod repo;
+pub mod seed;
+
+use std::str::FromStr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::PgPool;
+use tracing::{info, warn};
+
+use crate::error::AppResult;
+use local::LocalStore;
+
+#[derive(Clone)]
+pub enum Database {
+    Postgres(PgPool),
+    Local(Arc<LocalStore>),
+}
+
+impl Database {
+    pub fn backend_name(&self) -> &'static str {
+        match self {
+            Database::Postgres(_) => "postgresql-supabase",
+            Database::Local(_) => "local-json-fallback",
+        }
+    }
+
+    pub async fn ping(&self) -> AppResult<()> {
+        match self {
+            Database::Postgres(pool) => {
+                sqlx::query_scalar::<_, i32>("SELECT 1")
+                    .fetch_one(pool)
+                    .await?;
+                Ok(())
+            }
+            Database::Local(_) => Ok(()),
+        }
+    }
+}
+
+pub async fn init_database(database_url: &str) -> AppResult<Database> {
+    match try_init_postgres(database_url).await {
+        Ok(pool) => Ok(Database::Postgres(pool)),
+        Err(err) => {
+            warn!(
+                error = %err,
+                "Supabase PostgreSQL tidak dapat dijangkau (cek DATABASE_URL di .env). Mengaktifkan fallback lokal data/zakitopup-local.json agar aplikasi tetap dapat berjalan."
+            );
+            let local = LocalStore::open_or_seed("data/zakitopup-local.json")?;
+            Ok(Database::Local(Arc::new(local)))
+        }
+    }
+}
+
+async fn try_init_postgres(database_url: &str) -> AppResult<PgPool> {
+    let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
+
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(10))
+        .connect_with(options)
+        .await?;
+
+    info!("PostgreSQL connection pool initialized");
+    ensure_schema(&pool).await?;
+    seed::seed_if_needed(&pool).await?;
+
+    Ok(pool)
+}
+
+async fn ensure_schema(pool: &PgPool) -> AppResult<()> {
+    let statements = [
+        r#"
+        CREATE TABLE IF NOT EXISTS users (
+            username VARCHAR PRIMARY KEY,
+            gmail VARCHAR UNIQUE NOT NULL,
+            phone VARCHAR,
+            password VARCHAR NOT NULL,
+            role VARCHAR DEFAULT 'user',
+            points INT DEFAULT 0,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS games (
+            id VARCHAR PRIMARY KEY,
+            name VARCHAR NOT NULL,
+            slug VARCHAR UNIQUE NOT NULL,
+            category VARCHAR NOT NULL,
+            logo VARCHAR,
+            banner VARCHAR,
+            description TEXT,
+            fields JSONB,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS products (
+            id VARCHAR PRIMARY KEY,
+            game_id VARCHAR REFERENCES games(id) ON DELETE CASCADE,
+            name VARCHAR NOT NULL,
+            price INT NOT NULL,
+            original_price INT,
+            is_popular BOOLEAN DEFAULT FALSE,
+            is_active BOOLEAN DEFAULT TRUE,
+            buyer_sku_code VARCHAR,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS vouchers (
+            id VARCHAR PRIMARY KEY,
+            code VARCHAR UNIQUE NOT NULL,
+            type VARCHAR NOT NULL,
+            value INT NOT NULL,
+            max_usage INT DEFAULT 100,
+            usage_count INT DEFAULT 0,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS payment_methods (
+            id VARCHAR PRIMARY KEY,
+            name VARCHAR NOT NULL,
+            code VARCHAR UNIQUE NOT NULL,
+            type VARCHAR NOT NULL,
+            fee_type VARCHAR DEFAULT 'flat',
+            fee_value DOUBLE PRECISION DEFAULT 0,
+            info VARCHAR,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"
+        ALTER TABLE payment_methods
+        ALTER COLUMN fee_value TYPE DOUBLE PRECISION USING fee_value::DOUBLE PRECISION
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS transactions (
+            id VARCHAR PRIMARY KEY,
+            invoice_id VARCHAR UNIQUE NOT NULL,
+            username VARCHAR REFERENCES users(username) ON DELETE SET NULL,
+            whatsapp VARCHAR NOT NULL,
+            account_data JSONB NOT NULL,
+            product_id VARCHAR REFERENCES products(id) ON DELETE CASCADE,
+            base_price INT NOT NULL,
+            total_amount INT NOT NULL,
+            points_earned INT DEFAULT 0,
+            points_used INT DEFAULT 0,
+            payment_method_id VARCHAR REFERENCES payment_methods(id) ON DELETE SET NULL,
+            voucher_code VARCHAR,
+            status VARCHAR DEFAULT 'PENDING',
+            status_history JSONB,
+            purchase_note TEXT,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )
+        "#,
+        r#"ALTER TABLE transactions ADD COLUMN IF NOT EXISTS admin_fee INT DEFAULT 0"#,
+        r#"ALTER TABLE transactions ADD COLUMN IF NOT EXISTS discount_amount INT DEFAULT 0"#,
+        r#"
+        CREATE TABLE IF NOT EXISTS api_config (
+            id INT PRIMARY KEY CHECK (id = 1) DEFAULT 1,
+            api_url VARCHAR,
+            api_key VARCHAR,
+            secret_key VARCHAR,
+            balance BIGINT DEFAULT 7500000,
+            provider_name VARCHAR DEFAULT 'Digiflazz'
+        )
+        "#,
+        r#"ALTER TABLE api_config ALTER COLUMN balance TYPE BIGINT USING balance::BIGINT"#,
+        r#"
+        CREATE TABLE IF NOT EXISTS api_logs (
+            id SERIAL PRIMARY KEY,
+            timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            action VARCHAR,
+            request TEXT,
+            response TEXT
+        )
+        "#,
+        "CREATE INDEX IF NOT EXISTS idx_products_game_id ON products(game_id)",
+        "CREATE INDEX IF NOT EXISTS idx_transactions_username ON transactions(username)",
+        "CREATE INDEX IF NOT EXISTS idx_transactions_invoice_id ON transactions(invoice_id)",
+        "CREATE INDEX IF NOT EXISTS idx_games_slug ON games(slug)",
+        "CREATE INDEX IF NOT EXISTS idx_vouchers_code ON vouchers(code)",
+    ];
+
+    for sql in statements {
+        sqlx::query(sql).execute(pool).await?;
+    }
+
+    info!("Database schema verified and migrated");
+    Ok(())
+}

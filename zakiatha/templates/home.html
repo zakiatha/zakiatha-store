@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div data-page="home">
+    <!-- Live Transaction Feed -->
+    <div class="hud-panel">
+        <div class="hud-feed-container">
+            <div class="hud-feed-track">
+                {% for tx in feed %}
+                <div class="hud-feed-item success">
+                    <span class="hud-feed-dot"></span>
+                    <span style="color: var(--text-primary); font-weight: 600;">{{ tx.user }}</span>
+                    <span style="color: var(--text-secondary);">transaksi</span>
+                    <span style="color: var(--text-primary); font-weight: 700;">{{ tx.item }} ({{ tx.amount }})</span>
+                    <span class="badge status-success" style="font-size: 9px; padding: 2px 6px;">Berhasil</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Carousel -->
+    <section class="hero-carousel" style="position: relative; width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-surface-elevated); box-shadow: var(--shadow-md); height: 360px;">
+        <div class="hero-track" id="hero-carousel-track" style="display: flex; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);">
+            <a href="/game/mobile-legends" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
+                <img src="/img/mobilelgendsbangbang.jpg" alt="Mobile Legends Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1;">
+                <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                    <div style="margin-bottom: 12px;">
+                        <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3);">MOBILE LEGENDS</span>
+                    </div>
+                    <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Isi Diamond MLBB Instan</h1>
+                    <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                        Top-up Diamond Mobile Legends: Bang Bang langsung masuk. Pilih nominal, masukkan User ID, dan bayar dengan metode favorit Anda.
+                    </p>
+                    <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                        <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
+                        <span>Top Up Sekarang</span>
+                    </span>
+                </div>
+            </a>
+
+            <a href="/game/free-fire" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
+                <img src="/img/freefire.jpg" alt="Free Fire Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1;">
+                <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                    <div style="margin-bottom: 12px;">
+                        <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(249, 115, 22, 0.15); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.3);">FREE FIRE</span>
+                    </div>
+                    <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Top Up Free Fire Otomatis</h1>
+                    <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                        Cukup masukkan Player ID Free Fire Anda, pilih nominal Diamond, dan dapatkan harga promo langsung aktif 24 jam.
+                    </p>
+                    <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                        <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
+                        <span>Top Up Sekarang</span>
+                    </span>
+                </div>
+            </a>
+
+            <a href="/game/valorant" class="hero-slide" style="flex: 0 0 100%; width: 100%; height: 100%; position: relative; display: block; text-decoration: none;">
+                <img src="/img/valorant.jpg" alt="Valorant Banner" class="hero-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.25; z-index: 1;">
+                <div class="hero-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgba(9, 13, 22, 0.95) 30%, rgba(9, 13, 22, 0.4) 100%); z-index: 2;"></div>
+                <div class="hero-content" style="position: relative; z-index: 3; max-width: 580px; padding: 48px; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                    <div style="margin-bottom: 12px;">
+                        <span class="badge" style="font-weight: 700; padding: 4px 10px; font-size: 11px; letter-spacing: 0.5px; background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3);">VALORANT</span>
+                    </div>
+                    <h1 style="font-size: clamp(26px, 3.5vw, 38px); font-family: var(--font-heading); font-weight: 800; margin-bottom: 14px; line-height: 1.2; color: #ffffff;">Beli Valorant Points</h1>
+                    <p style="font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 22px;">
+                        Masukkan Riot ID beserta Tagline, pilih nominal VP, dan saldo VP langsung dikirim ke akun Riot Games Anda.
+                    </p>
+                    <span class="btn-primary" style="border-radius: var(--radius-md); width: fit-content; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-weight: 600; font-size: 14px;">
+                        <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
+                        <span>Top Up Sekarang</span>
+                    </span>
+                </div>
+            </a>
+        </div>
+
+        <button id="hero-prev" type="button" class="slide-arrow prev" style="left: 16px; width: 40px; height: 40px; border-radius: 50%;" aria-label="Sebelumnya">
+            <i data-lucide="chevron-left" style="width: 20px; height: 20px;"></i>
+        </button>
+        <button id="hero-next" type="button" class="slide-arrow next" style="right: 16px; width: 40px; height: 40px; border-radius: 50%;" aria-label="Selanjutnya">
+            <i data-lucide="chevron-right" style="width: 20px; height: 20px;"></i>
+        </button>
+
+        <div class="hero-dots" style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 10;">
+            <div class="hero-dot active" data-index="0"></div>
+            <div class="hero-dot" data-index="1"></div>
+            <div class="hero-dot" data-index="2"></div>
+        </div>
+    </section>
+
+    <!-- Search & Category Filter -->
+    <section class="search-filter-bar" style="background: rgba(15, 19, 34, 0.4); border: 1px solid var(--border-color); padding: 20px; border-radius: var(--radius-md); backdrop-filter: blur(10px);">
+        <div class="search-box">
+            <i data-lucide="search" class="search-icon" style="width: 20px; height: 20px; color: var(--primary);"></i>
+            <input type="text" id="game-search" class="form-input" placeholder="Cari game, pulsa, e-wallet, atau voucher..." style="border-color: rgba(139, 92, 246, 0.3);">
+        </div>
+
+        <div class="category-tabs">
+            <button type="button" class="tab-btn active" data-category="all">Semua Kategori</button>
+            <button type="button" class="tab-btn" data-category="mobile">Game Mobile</button>
+            <button type="button" class="tab-btn" data-category="pc">Game PC</button>
+            <button type="button" class="tab-btn" data-category="voucher">Voucher Game</button>
+            <button type="button" class="tab-btn" data-category="pulsa">Isi Pulsa</button>
+            <button type="button" class="tab-btn" data-category="ewallet">E-Wallet</button>
+        </div>
+    </section>
+
+    <!-- Catalog Sections -->
+    <section id="catalog-section" style="margin-top: 40px;">
+        <div id="no-games-found" style="display: none; text-align: center; padding: 48px; color: var(--text-secondary);">
+            <i data-lucide="frown" style="width: 48px; height: 48px; margin-bottom: 12px; color: var(--text-muted);"></i>
+            <p>Item tidak dapat ditemukan.</p>
+        </div>
+
+        <div id="games-categories-container">
+            {% for group in groups %}
+            <div class="category-section fade-slide-in" data-group-category="{{ group.key }}">
+                <div style="margin-bottom: 20px;">
+                    <h2 class="game-grid-section-title gradient-text">{{ group.title }}</h2>
+                    <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px; padding-left: 12px;">{{ group.desc }}</p>
+                </div>
+                <div class="game-grid-container">
+                    <button type="button" class="slide-arrow prev disabled" data-category="{{ group.key }}" aria-label="Sebelumnya">
+                        <i data-lucide="chevron-left" style="width: 24px; height: 24px;"></i>
+                    </button>
+                    <div class="game-grid" id="grid-{{ group.key }}">
+                        {% for game in group.games %}
+                        <div class="game-card-wrapper stagger-card" data-game-name="{{ game.name|lower }}" data-game-category="{{ game.category }}">
+                            <a href="/game/{{ game.slug }}" class="game-card">
+                                <div class="game-card-img-wrapper">
+                                    <img src="{{ game.banner_url }}" alt="{{ game.name }}" class="game-card-img" loading="lazy">
+                                </div>
+                                <div class="game-card-overlay"></div>
+
+                                <div class="game-card-logo-badge" style="position: absolute; top: 12px; left: 12px; z-index: 3; background: var(--bg-surface-elevated); padding: 6px; border-radius: 50%; border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);">
+                                    {% match game.logo_url %}
+                                    {% when Some with (url) %}
+                                    <img src="{{ url }}" alt="{{ game.name }}" style="width:48px; height:48px; border-radius:50%; object-fit:cover; display:block;">
+                                    {% when None %}
+                                    <div style="width:48px; height:48px; background:var(--primary); border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff;">{{ game.initials }}</div>
+                                    {% endmatch %}
+                                </div>
+
+                                <div class="game-card-info">
+                                    <h3 class="game-card-title">{{ game.name }}</h3>
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px;">
+                                        <span class="game-card-category" style="color: var(--secondary);">{{ game.category_badge }}</span>
+                                        {% match game.min_price_text %}
+                                        {% when Some with (price_str) %}
+                                        <span style="font-size: 10px; color: var(--success); font-weight: 700; background: rgba(16, 185, 129, 0.15); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.3);">{{ price_str }}</span>
+                                        {% when None %}
+                                        {% endmatch %}
+                                    </div>
+                                </div>
+                            </a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="slide-arrow next" data-category="{{ group.key }}" aria-label="Selanjutnya">
+                        <i data-lucide="chevron-right" style="width: 24px; height: 24px;"></i>
+                    </button>
+                </div>
+                <div class="slider-dots" id="dots-{{ group.key }}"></div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
