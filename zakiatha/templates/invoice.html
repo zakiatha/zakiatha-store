@@ -204,8 +204,8 @@
         {% endif %}
     </div>
 
-    <!-- Payment Gateway Simulator -->
-    {% if status == "PENDING" %}
+    <!-- Payment Gateway Simulator (Admin + ENABLE_PAYMENT_SIMULATOR=true only) -->
+    {% if status == "PENDING" && show_simulator %}
     <div class="simulation-panel">
         <div class="simulation-panel-title">
             <i data-lucide="sliders" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i>

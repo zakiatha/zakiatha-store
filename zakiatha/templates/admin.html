@@ -435,12 +435,12 @@
                         <input type="text" id="form-api-url" class="form-input" value="{{ api_config.api_url }}" required>
                     </div>
                     <div class="form-group">
-                        <label for="form-api-key">API Key</label>
-                        <input type="password" id="form-api-key" class="form-input" value="{{ api_config.api_key }}" placeholder="Masukkan API Key provider">
+                        <label for="form-api-key">API Key {% if api_config.has_api_key %}(Tersimpan: {{ api_config.api_key_masked }}){% endif %}</label>
+                        <input type="password" id="form-api-key" class="form-input" value="" placeholder="Kosongkan untuk mempertahankan key tersimpan">
                     </div>
                     <div class="form-group">
-                        <label for="form-api-secret">Secret Key</label>
-                        <input type="password" id="form-api-secret" class="form-input" value="{{ api_config.secret_key }}" placeholder="Masukkan Secret Key">
+                        <label for="form-api-secret">Secret Key {% if api_config.has_secret_key %}(Tersimpan: {{ api_config.secret_key_masked }}){% endif %}</label>
+                        <input type="password" id="form-api-secret" class="form-input" value="" placeholder="Kosongkan untuk mempertahankan secret tersimpan">
                     </div>
                     <div class="form-group">
                         <label for="form-api-balance">Saldo Reseller (Rp)</label>

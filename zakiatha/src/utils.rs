@@ -217,3 +217,82 @@ pub fn category_label(category: &str) -> &'static str {
         _ => "Lainnya",
     }
 }
+
+/// Mask sensitive phone numbers for public/unauthenticated responses (e.g., `0812****7890`).
+pub fn mask_phone(phone: &str) -> String {
+    let chars: Vec<char> = phone.chars().collect();
+    if chars.len() <= 6 {
+        return "****".to_string();
+    }
+    let head: String = chars[..4].iter().collect();
+    let tail: String = chars[chars.len() - 3..].iter().collect();
+    format!("{}****{}", head, tail)
+}
+
+/// Mask secret API keys for display in Admin UI without revealing raw credentials.
+pub fn mask_secret(secret: &str) -> String {
+    let trimmed = secret.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= 6 {
+        return "********".to_string();
+    }
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!("••••••••{}", tail)
+}
+
+/// Validate safe banner/image URL: allow only relative `img/` or `/img/` paths (no traversal) or `https://`.
+pub fn is_safe_asset_url(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() || s.contains("..") || s.chars().any(char::is_control) {
+        return false;
+    }
+    if s.starts_with("https://") {
+        return true;
+    }
+    s.starts_with("img/") || s.starts_with("/img/") || s.starts_with("/static/")
+}
+
+/// Validate outbound reseller API URL: must be `https://` and block localhost/private/metadata SSRF hosts.
+pub fn is_safe_outbound_https_url(raw: &str) -> bool {
+    let s = raw.trim();
+    let Some(rest) = s.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.is_empty() || s.chars().any(char::is_control) || s.contains('@') {
+        return false;
+    }
+    let authority = rest.split('/').next().unwrap_or("");
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("169.254.")
+        || host.starts_with("192.168.")
+        || host.starts_with("0.")
+        || host == "::1"
+        || host.starts_with('[')
+    {
+        return false;
+    }
+    // Block RFC1918 172.16.0.0/12
+    if let Some(after_172) = host.strip_prefix("172.") {
+        if let Some(second_octet) = after_172.split('.').next().and_then(|o| o.parse::<u8>().ok()) {
+            if (16..=31).contains(&second_octet) {
+                return false;
+            }
+        }
+    }
+    host.contains('.')
+}

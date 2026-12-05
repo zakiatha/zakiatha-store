@@ -244,6 +244,62 @@ pub struct ApiConfig {
     pub provider_name: String,
 }
 
+/// Redacted API config safe to serialize to Admin UI (write-only secrets).
+#[derive(Debug, Clone, Serialize)]
+pub struct ApiConfigPublic {
+    pub id: i32,
+    pub api_url: String,
+    pub api_key_masked: String,
+    pub secret_key_masked: String,
+    pub has_api_key: bool,
+    pub has_secret_key: bool,
+    pub balance: i64,
+    pub provider_name: String,
+}
+
+impl From<&ApiConfig> for ApiConfigPublic {
+    fn from(c: &ApiConfig) -> Self {
+        Self {
+            id: c.id,
+            api_url: c.api_url.clone(),
+            api_key_masked: crate::utils::mask_secret(&c.api_key),
+            secret_key_masked: crate::utils::mask_secret(&c.secret_key),
+            has_api_key: !c.api_key.trim().is_empty(),
+            has_secret_key: !c.secret_key.trim().is_empty(),
+            balance: c.balance,
+            provider_name: c.provider_name.clone(),
+        }
+    }
+}
+
+/// Publicly safe redacted order summary (strips PII like full WhatsApp, username, and raw account_data).
+#[derive(Debug, Clone, Serialize)]
+pub struct PublicOrderSummary {
+    pub invoice_id: String,
+    pub game_name: String,
+    pub product_name: String,
+    pub payment_method_name: String,
+    pub whatsapp_masked: String,
+    pub total_amount: i32,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<&TransactionDetail> for PublicOrderSummary {
+    fn from(tx: &TransactionDetail) -> Self {
+        Self {
+            invoice_id: tx.invoice_id.clone(),
+            game_name: tx.game_name.clone(),
+            product_name: tx.product_name.clone(),
+            payment_method_name: tx.payment_method_name.clone(),
+            whatsapp_masked: crate::utils::mask_phone(&tx.whatsapp),
+            total_amount: tx.total_amount,
+            status: tx.status.clone(),
+            created_at: tx.created_at,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiLog {
     pub id: i32,

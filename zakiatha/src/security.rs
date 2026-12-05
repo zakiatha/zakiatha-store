@@ -1,4 +1,5 @@
 use std::{
+    net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -8,8 +9,8 @@ use argon2::{
     Argon2,
 };
 use axum::{
-    extract::{FromRequestParts, Request, State},
-    http::{header, request::Parts, HeaderValue, StatusCode},
+    extract::{ConnectInfo, FromRequestParts, Request, State},
+    http::{header, request::Parts, HeaderValue, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -24,13 +25,14 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::{config::AppConfig, error::AppError, state::AppState};
+use crate::{config::AppConfig, db::repo, error::AppError, state::AppState};
 
 pub const SESSION_COOKIE_NAME: &str = "zakitopup_session";
-const SESSION_TTL_SECS: i64 = 7 * 24 * 60 * 60; // 7 days
+const SESSION_TTL_SECS: i64 = 24 * 60 * 60; // Hardened: 24 hours instead of 7 days
 const LEGACY_SHA256_SALT: &str = "zaki_store_sec_2026_";
 const MAX_LOGIN_FAILURES: u32 = 10;
 const BAN_DURATION_SECS: u64 = 15 * 60; // 15 minutes
+const MAX_TRACKED_KEYS: usize = 10_000;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -79,8 +81,14 @@ pub fn verify_password(plain: &str, stored: &str) -> (bool, bool) {
 }
 
 // ============================================================================
-// SIGNED HS256 JWT SESSION COOKIE
+// SIGNED HS256 JWT SESSION COOKIE (STRICT HEADER CHECK + REVOCATION)
 // ============================================================================
+
+#[derive(Debug, Deserialize)]
+struct JwtHeader {
+    alg: String,
+    typ: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionClaims {
@@ -122,6 +130,18 @@ pub fn verify_session_token(token: &str, secret: &str) -> Option<SessionClaims> 
         return None;
     }
 
+    // Explicitly validate JWT header to prevent algorithm confusion / alg:none tampering
+    let header_bytes = URL_SAFE_NO_PAD.decode(header_b64).ok()?;
+    let hdr: JwtHeader = serde_json::from_slice(&header_bytes).ok()?;
+    if hdr.alg != "HS256" {
+        return None;
+    }
+    if let Some(typ) = hdr.typ {
+        if !typ.eq_ignore_ascii_case("JWT") {
+            return None;
+        }
+    }
+
     let signing_input = format!("{}.{}", header_b64, payload_b64);
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).ok()?;
     mac.update(signing_input.as_bytes());
@@ -137,7 +157,8 @@ pub fn verify_session_token(token: &str, secret: &str) -> Option<SessionClaims> 
 
     let payload_bytes = URL_SAFE_NO_PAD.decode(payload_b64).ok()?;
     let claims: SessionClaims = serde_json::from_slice(&payload_bytes).ok()?;
-    if claims.exp < Utc::now().timestamp() {
+    let now = Utc::now().timestamp();
+    if claims.exp < now || claims.iat > now + 60 {
         return None;
     }
     Some(claims)
@@ -164,7 +185,7 @@ pub fn build_logout_cookie(config: &AppConfig) -> Cookie<'static> {
 }
 
 // ============================================================================
-// AXUM AUTH EXTRACTORS
+// AXUM AUTH EXTRACTORS (WITH REVOCATION & FRESH DB ROLE CHECK)
 // ============================================================================
 
 #[derive(Debug, Clone)]
@@ -184,9 +205,21 @@ impl FromRequestParts<Arc<AppState>> for OptionalAuth {
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
         let jar = CookieJar::from_headers(&parts.headers);
-        let claims = jar
-            .get(SESSION_COOKIE_NAME)
-            .and_then(|c| verify_session_token(c.value(), &state.config.jwt_secret));
+        let maybe_cookie = jar.get(SESSION_COOKIE_NAME).map(|c| c.value().to_string());
+        let claims = match maybe_cookie {
+            Some(raw_token) => {
+                if state.security.is_token_revoked(&raw_token) {
+                    None
+                } else {
+                    verify_session_token(&raw_token, &state.config.jwt_secret).filter(|c| {
+                        !state
+                            .security
+                            .is_user_token_invalidated(&c.sub, c.iat)
+                    })
+                }
+            }
+            None => None,
+        };
         Ok(OptionalAuth(claims))
     }
 }
@@ -221,12 +254,20 @@ impl FromRequestParts<Arc<AppState>> for AdminUser {
                 "Akses ditolak. Endpoint ini khusus Administrator.".to_string(),
             ));
         }
-        Ok(AdminUser(claims))
+
+        // Fresh database verification: ensures demoted or deleted admin accounts lose access immediately.
+        let db_user = repo::get_user_by_username(&state.db, &claims.sub).await?;
+        match db_user {
+            Some(u) if u.role == "admin" => Ok(AdminUser(claims)),
+            _ => Err(AppError::Forbidden(
+                "Akses Administrator tidak lagi aktif untuk akun ini.".to_string(),
+            )),
+        }
     }
 }
 
 // ============================================================================
-// SLIDING-WINDOW RATE LIMITER & AUTOMATED BRUTE-FORCE IP BAN
+// BOUNDED RATE LIMITER, ACCOUNT LOCKOUT & TOKEN REVOCATION STORE
 // ============================================================================
 
 struct RateEntry {
@@ -237,11 +278,14 @@ struct RateEntry {
 struct FailEntry {
     failures: u32,
     banned_until: Option<Instant>,
+    last_seen: Instant,
 }
 
 pub struct SecurityGuard {
     requests: DashMap<String, RateEntry>,
     login_failures: DashMap<String, FailEntry>,
+    revoked_tokens: DashMap<String, i64>,
+    user_revoked_before: DashMap<String, i64>,
     limit_per_min: u32,
 }
 
@@ -250,12 +294,50 @@ impl SecurityGuard {
         Self {
             requests: DashMap::new(),
             login_failures: DashMap::new(),
+            revoked_tokens: DashMap::new(),
+            user_revoked_before: DashMap::new(),
             limit_per_min,
         }
     }
 
-    pub fn is_banned(&self, ip: &str) -> bool {
-        if let Some(entry) = self.login_failures.get(ip) {
+    fn token_fingerprint(token: &str) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(token.as_bytes());
+        hex::encode(hasher.finalize())
+    }
+
+    pub fn revoke_token(&self, token: &str, exp: i64) {
+        let now = Utc::now().timestamp();
+        if self.revoked_tokens.len() > MAX_TRACKED_KEYS {
+            self.revoked_tokens.retain(|_, v| *v > now);
+        }
+        self.revoked_tokens
+            .insert(Self::token_fingerprint(token), exp);
+    }
+
+    pub fn is_token_revoked(&self, token: &str) -> bool {
+        let fp = Self::token_fingerprint(token);
+        if let Some(exp) = self.revoked_tokens.get(&fp) {
+            return *exp >= Utc::now().timestamp();
+        }
+        false
+    }
+
+    /// Invalidate all tokens issued strictly before now for a given username (password change / account delete).
+    pub fn invalidate_user_sessions(&self, username: &str) {
+        self.user_revoked_before
+            .insert(username.to_lowercase(), Utc::now().timestamp() + 1);
+    }
+
+    pub fn is_user_token_invalidated(&self, username: &str, token_iat: i64) -> bool {
+        if let Some(cutoff) = self.user_revoked_before.get(&username.to_lowercase()) {
+            return token_iat < *cutoff;
+        }
+        false
+    }
+
+    pub fn is_banned(&self, key: &str) -> bool {
+        if let Some(entry) = self.login_failures.get(key) {
             if let Some(until) = entry.banned_until {
                 if Instant::now() < until {
                     return true;
@@ -268,6 +350,13 @@ impl SecurityGuard {
     pub fn check_rate_limit(&self, ip: &str) -> bool {
         let now = Instant::now();
         let window = Duration::from_secs(60);
+
+        // Prevent unbounded memory growth from IP rotation floods
+        if self.requests.len() > MAX_TRACKED_KEYS {
+            self.requests
+                .retain(|_, v| now.duration_since(v.window_start) < window);
+        }
+
         let mut entry = self.requests.entry(ip.to_string()).or_insert(RateEntry {
             count: 0,
             window_start: now,
@@ -281,41 +370,80 @@ impl SecurityGuard {
         entry.count <= self.limit_per_min
     }
 
-    pub fn record_login_failure(&self, ip: &str) {
+    pub fn record_login_failure(&self, key: &str) {
+        let now = Instant::now();
+        if self.login_failures.len() > MAX_TRACKED_KEYS {
+            self.login_failures.retain(|_, v| {
+                now.duration_since(v.last_seen) < Duration::from_secs(BAN_DURATION_SECS)
+            });
+        }
+
         let mut entry = self
             .login_failures
-            .entry(ip.to_string())
+            .entry(key.to_string())
             .or_insert(FailEntry {
                 failures: 0,
                 banned_until: None,
+                last_seen: now,
             });
+        entry.last_seen = now;
         entry.failures += 1;
         if entry.failures >= MAX_LOGIN_FAILURES {
-            entry.banned_until = Some(Instant::now() + Duration::from_secs(BAN_DURATION_SECS));
+            entry.banned_until = Some(now + Duration::from_secs(BAN_DURATION_SECS));
         }
     }
 
-    pub fn clear_login_failures(&self, ip: &str) {
-        self.login_failures.remove(ip);
+    pub fn clear_login_failures(&self, key: &str) {
+        self.login_failures.remove(key);
     }
 }
 
-pub fn extract_client_ip(headers: &axum::http::HeaderMap) -> String {
-    if let Some(cf) = headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()) {
-        let clean = cf.trim();
-        if !clean.is_empty() {
-            return clean.to_string();
-        }
-    }
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = xff.split(',').next() {
-            let clean = first.trim();
-            if !clean.is_empty() {
+/// Extract client IP using authoritative peer SocketAddr by default.
+/// Only honors reverse-proxy headers when `TRUST_PROXY=true`.
+pub fn resolve_client_ip(
+    headers: &axum::http::HeaderMap,
+    peer_addr: Option<SocketAddr>,
+    trust_proxy: bool,
+) -> String {
+    if trust_proxy {
+        if let Some(cf) = headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()) {
+            let clean = cf.trim();
+            if !clean.is_empty() && clean.len() <= 64 {
                 return clean.to_string();
             }
         }
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = xff.split(',').next() {
+                let clean = first.trim();
+                if !clean.is_empty() && clean.len() <= 64 {
+                    return clean.to_string();
+                }
+            }
+        }
     }
-    "127.0.0.1".to_string()
+    peer_addr
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
+fn is_state_changing_method(method: &Method) -> bool {
+    matches!(
+        *method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    )
+}
+
+fn origin_matches_host(origin: &str, host: &str, allowed_origins: &[String]) -> bool {
+    let origin_lower = origin.trim().to_lowercase();
+    if allowed_origins.iter().any(|a| a == &origin_lower) {
+        return true;
+    }
+    let origin_host = origin_lower
+        .strip_prefix("https://")
+        .or_else(|| origin_lower.strip_prefix("http://"))
+        .unwrap_or(&origin_lower)
+        .trim_end_matches('/');
+    origin_host == host.trim().to_lowercase()
 }
 
 pub async fn security_middleware(
@@ -324,11 +452,14 @@ pub async fn security_middleware(
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_string();
+    let method = req.method().clone();
     let is_static = path.starts_with("/static/") || path.starts_with("/img/");
 
     if !is_static {
-        let ip = extract_client_ip(req.headers());
-        if state.security.is_banned(&ip) {
+        let peer_addr = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+        let ip = resolve_client_ip(req.headers(), peer_addr, state.config.trust_proxy);
+
+        if state.security.is_banned(&format!("ip:{}", ip)) {
             return (
                 StatusCode::FORBIDDEN,
                 Json(json!({
@@ -339,15 +470,55 @@ pub async fn security_middleware(
                 .into_response();
         }
 
-        if path.starts_with("/api/") && !state.security.check_rate_limit(&ip) {
-            return (
-                StatusCode::TOO_MANY_REQUESTS,
-                Json(json!({
-                    "success": false,
-                    "message": "Terlalu banyak permintaan. Silakan tunggu sebentar dan coba kembali."
-                })),
-            )
-                .into_response();
+        if path.starts_with("/api/") {
+            if !state.security.check_rate_limit(&ip) {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(json!({
+                        "success": false,
+                        "message": "Terlalu banyak permintaan. Silakan tunggu sebentar dan coba kembali."
+                    })),
+                )
+                    .into_response();
+            }
+
+            // CSRF / Same-Origin verification on state-changing API requests
+            if is_state_changing_method(&method) {
+                if let Some(sec_fetch) = req
+                    .headers()
+                    .get("sec-fetch-site")
+                    .and_then(|v| v.to_str().ok())
+                {
+                    if sec_fetch.eq_ignore_ascii_case("cross-site") {
+                        return (
+                            StatusCode::FORBIDDEN,
+                            Json(json!({
+                                "success": false,
+                                "message": "Permintaan lintas-origin (CSRF) ditolak."
+                            })),
+                        )
+                            .into_response();
+                    }
+                }
+
+                if let Some(origin) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+                    let host = req
+                        .headers()
+                        .get(header::HOST)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    if !origin_matches_host(origin, host, &state.config.allowed_origins) {
+                        return (
+                            StatusCode::FORBIDDEN,
+                            Json(json!({
+                                "success": false,
+                                "message": "Origin permintaan tidak diizinkan."
+                            })),
+                        )
+                            .into_response();
+                    }
+                }
+            }
         }
     }
 
@@ -358,10 +529,7 @@ pub async fn security_middleware(
         header::STRICT_TRANSPORT_SECURITY,
         HeaderValue::from_static("max-age=63072000; includeSubDomains; preload"),
     );
-    headers.insert(
-        header::X_FRAME_OPTIONS,
-        HeaderValue::from_static("DENY"),
-    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

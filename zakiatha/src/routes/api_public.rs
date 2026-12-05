@@ -11,10 +11,10 @@ use serde_json::{json, Value};
 use crate::{
     db::repo,
     error::{AppError, AppResult},
-    models::{CheckVoucherRequest, CreateOrderRequest, SimulateStatusRequest},
-    security::OptionalAuth,
+    models::{CheckVoucherRequest, CreateOrderRequest, PublicOrderSummary, SimulateStatusRequest},
+    security::{AdminUser, OptionalAuth},
     state::AppState,
-    utils::format_rupiah,
+    utils::{format_rupiah, mask_phone},
 };
 
 #[derive(Debug, Deserialize)]
@@ -118,17 +118,32 @@ async fn create_order(
     Ok(Json(json!({
         "success": true,
         "invoice_id": tx.invoice_id,
-        "transaction": tx
+        "transaction": PublicOrderSummary::from(&tx)
     })))
 }
 
 async fn get_order(
     State(state): State<Arc<AppState>>,
+    OptionalAuth(claims): OptionalAuth,
     Path(invoice_id): Path<String>,
 ) -> AppResult<Json<Value>> {
-    let tx = repo::get_transaction_by_invoice(&state.db, &invoice_id)
+    let mut tx = repo::get_transaction_by_invoice(&state.db, &invoice_id)
         .await?
         .ok_or_else(|| AppError::NotFound("Invoice tidak ditemukan.".to_string()))?;
+
+    let is_privileged = claims.as_ref().is_some_and(|c| {
+        c.role == "admin"
+            || tx
+                .username
+                .as_deref()
+                .is_some_and(|u| u.eq_ignore_ascii_case(&c.sub))
+    });
+
+    if !is_privileged {
+        tx.whatsapp = mask_phone(&tx.whatsapp);
+        tx.username = None;
+    }
+
     Ok(Json(json!({
         "success": true,
         "transaction": tx
@@ -141,18 +156,29 @@ async fn search_orders(
 ) -> AppResult<Json<Value>> {
     let q = query.q.unwrap_or_default();
     let results = repo::search_transactions(&state.db, &q).await?;
+    let safe_summaries: Vec<PublicOrderSummary> =
+        results.iter().map(PublicOrderSummary::from).collect();
+
     Ok(Json(json!({
         "success": true,
-        "count": results.len(),
-        "transactions": results
+        "count": safe_summaries.len(),
+        "transactions": safe_summaries
     })))
 }
 
+/// Hardened: Requires AdminUser AND explicit `ENABLE_PAYMENT_SIMULATOR=true` opt-in.
 async fn simulate_order_payment(
     State(state): State<Arc<AppState>>,
+    _admin: AdminUser,
     Path(invoice_id): Path<String>,
     Json(req): Json<SimulateStatusRequest>,
 ) -> AppResult<Json<Value>> {
+    if !state.config.enable_payment_simulator {
+        return Err(AppError::Forbidden(
+            "Payment simulator dinonaktifkan pada konfigurasi server ini.".to_string(),
+        ));
+    }
+
     let updated =
         repo::update_transaction_status(&state.db, &invoice_id, &req.status, req.note.as_deref())
             .await?;

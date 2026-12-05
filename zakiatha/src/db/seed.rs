@@ -4,32 +4,52 @@ use tracing::info;
 
 use crate::{error::AppResult, security::hash_password};
 
-/// Idempotently seeds default users, 19 games/services, products, payment methods, vouchers, and API config.
+/// Idempotently seeds default users (env-aware), 19 games/services, products, payment methods, vouchers, and API config.
 pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
-    // 1. Seed Users (with Argon2id hashes)
-    let admin_hash = hash_password("adminpassword")?;
-    let gamer_hash = hash_password("gamerpassword")?;
+    // 1. Seed Users (skip weak default demo accounts in production unless explicitly configured)
+    let is_production = std::env::var("APP_ENV")
+        .map(|v| v.eq_ignore_ascii_case("production") || v.eq_ignore_ascii_case("prod"))
+        .unwrap_or(false);
 
-    let users = [
-        ("admin", "admin@gmail.com", "081234567890", admin_hash.as_str(), "admin", 0_i32),
-        ("gamer", "gamer@gmail.com", "089876543210", gamer_hash.as_str(), "user", 25_000_i32),
-    ];
-    for (username, gmail, phone, pass, role, points) in users {
-        sqlx::query(
-            r#"
-            INSERT INTO users (username, gmail, phone, password, role, points)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (username) DO NOTHING
-            "#,
-        )
-        .bind(username)
-        .bind(gmail)
-        .bind(phone)
-        .bind(pass)
-        .bind(role)
-        .bind(points)
-        .execute(pool)
-        .await?;
+    if let Ok(admin_pass) = std::env::var("ADMIN_INITIAL_PASSWORD") {
+        let trimmed = admin_pass.trim();
+        if trimmed.len() >= 10 {
+            let admin_hash = hash_password(trimmed)?;
+            sqlx::query(
+                r#"
+                INSERT INTO users (username, gmail, phone, password, role, points)
+                VALUES ('admin', 'admin@gmail.com', '081234567890', $1, 'admin', 0)
+                ON CONFLICT (username) DO NOTHING
+                "#,
+            )
+            .bind(&admin_hash)
+            .execute(pool)
+            .await?;
+        }
+    } else if !is_production {
+        let admin_hash = hash_password("adminpassword")?;
+        let gamer_hash = hash_password("gamerpassword")?;
+        let users = [
+            ("admin", "admin@gmail.com", "081234567890", admin_hash.as_str(), "admin", 0_i32),
+            ("gamer", "gamer@gmail.com", "089876543210", gamer_hash.as_str(), "user", 25_000_i32),
+        ];
+        for (username, gmail, phone, pass, role, points) in users {
+            sqlx::query(
+                r#"
+                INSERT INTO users (username, gmail, phone, password, role, points)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                ON CONFLICT (username) DO NOTHING
+                "#,
+            )
+            .bind(username)
+            .bind(gmail)
+            .bind(phone)
+            .bind(pass)
+            .bind(role)
+            .bind(points)
+            .execute(pool)
+            .await?;
+        }
     }
 
     // 2. Seed 19 Games / Services matching static/img assets

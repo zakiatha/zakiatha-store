@@ -722,12 +722,32 @@ impl LocalStore {
     }
 
     pub fn search_transactions(&self, query: &str) -> Vec<TransactionDetail> {
-        let q = query.trim().to_lowercase();
-        if q.is_empty() {
+        let clean = query.trim();
+        if clean.len() < 10 {
             return vec![];
         }
         let g = self.data.read().unwrap();
-        g.transactions.iter().filter(|t| t.invoice_id.to_lowercase().contains(&q) || t.whatsapp.to_lowercase().contains(&q)).cloned().collect()
+        let upper = clean.to_uppercase();
+        if upper.starts_with("INV-") {
+            if upper.len() < 12 {
+                return vec![];
+            }
+            return g
+                .transactions
+                .iter()
+                .filter(|t| t.invoice_id.eq_ignore_ascii_case(&upper))
+                .cloned()
+                .collect();
+        }
+        let norm = normalize_phone(clean);
+        if norm.len() < 10 || !norm.chars().all(|c| c.is_ascii_digit()) {
+            return vec![];
+        }
+        g.transactions
+            .iter()
+            .filter(|t| t.whatsapp == norm)
+            .cloned()
+            .collect()
     }
 
     pub fn update_transaction_status(&self, id_or_inv: &str, new_status: &str, note: Option<&str>) -> AppResult<TransactionDetail> {
@@ -810,8 +830,12 @@ impl LocalStore {
     pub fn save_api_config(&self, req: &SaveApiConfigRequest) -> ApiConfig {
         let mut g = self.data.write().unwrap();
         g.api_config.api_url = req.api_url.trim().to_string();
-        g.api_config.api_key = req.api_key.trim().to_string();
-        g.api_config.secret_key = req.secret_key.trim().to_string();
+        if !req.api_key.trim().is_empty() {
+            g.api_config.api_key = req.api_key.trim().to_string();
+        }
+        if !req.secret_key.trim().is_empty() {
+            g.api_config.secret_key = req.secret_key.trim().to_string();
+        }
         g.api_config.balance = req.balance.max(0);
         g.api_config.provider_name = req.provider_name.trim().to_string();
         let out = g.api_config.clone();

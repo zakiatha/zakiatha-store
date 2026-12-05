@@ -13,12 +13,12 @@ use serde::Deserialize;
 use crate::{
     db::repo,
     error::AppResult,
-    models::{ApiConfig, ApiLog, DashboardStats, Game, PaymentMethod, UserPublic, Voucher},
+    models::{ApiConfigPublic, ApiLog, DashboardStats, Game, PaymentMethod, UserPublic, Voucher},
     security::{OptionalAuth, SessionClaims},
     state::AppState,
     utils::{
         category_label, compute_retail_code, compute_va_number, compute_voucher_sn, format_number,
-        format_rupiah, format_wib, game_instructions,
+        format_rupiah, format_wib, game_instructions, mask_phone,
     },
 };
 
@@ -153,6 +153,7 @@ struct InvoiceTemplate {
     va_number: String,
     retail_code: String,
     voucher_sn: String,
+    show_simulator: bool,
 }
 
 pub struct TxRowVm {
@@ -261,7 +262,7 @@ struct AdminTemplate {
     stats: DashboardStats,
     total_revenue_fmt: String,
     api_balance_fmt: String,
-    api_config: ApiConfig,
+    api_config: ApiConfigPublic,
     transactions: Vec<TxRowVm>,
     games: Vec<Game>,
     selected_game_id: String,
@@ -537,6 +538,19 @@ async fn invoice_page(
     let voucher_sn = compute_voucher_sn(&tx.game_id, &tx.invoice_id);
     let account_target = tx.account_target_display();
 
+    let is_admin = claims.as_ref().is_some_and(|c| c.role == "admin");
+    let is_owner = claims.as_ref().is_some_and(|c| {
+        tx.username
+            .as_deref()
+            .is_some_and(|u| u.eq_ignore_ascii_case(&c.sub))
+    });
+    let display_whatsapp = if is_admin || is_owner {
+        tx.whatsapp.clone()
+    } else {
+        mask_phone(&tx.whatsapp)
+    };
+    let show_simulator = is_admin && state.config.enable_payment_simulator;
+
     let tpl = InvoiceTemplate {
         page_title: format!("Invoice {} - ZakiTopup", tx.invoice_id),
         nav,
@@ -551,7 +565,7 @@ async fn invoice_page(
         account_target,
         payment_method_name: tx.payment_method_name,
         payment_method_type: tx.payment_method_type,
-        whatsapp: tx.whatsapp,
+        whatsapp: display_whatsapp,
         created_at_wib: format_wib(tx.created_at),
         expires_at_iso: tx.expires_at.to_rfc3339(),
         base_price_fmt: format_rupiah(tx.base_price as i64),
@@ -568,6 +582,7 @@ async fn invoice_page(
         va_number,
         retail_code,
         voucher_sn,
+        show_simulator,
     };
 
     render_template(tpl, StatusCode::OK)
@@ -696,27 +711,31 @@ async fn admin_page(
     OptionalAuth(claims): OptionalAuth,
 ) -> AppResult<Response> {
     let nav = NavContext::from_claims(claims.as_ref(), "admin");
-    match claims.as_ref() {
-        Some(c) if c.role == "admin" => {}
-        _ => {
-            return render_template(
-                ErrorTemplate {
-                    page_title: "403 Akses Ditolak - ZakiTopup".to_string(),
-                    nav,
-                    code: 403,
-                    heading: "403 - Akses Ditolak".to_string(),
-                    message: "Halaman Control Panel Administrator hanya dapat dibuka oleh akun resmi dengan status Administrator."
-                        .to_string(),
-                    cta_href: "/login".to_string(),
-                    cta_label: "Login sebagai Admin".to_string(),
-                },
-                StatusCode::FORBIDDEN,
-            );
-        }
+    let is_fresh_admin = match claims.as_ref() {
+        Some(c) if c.role == "admin" => repo::get_user_by_username(&state.db, &c.sub)
+            .await?
+            .is_some_and(|u| u.role == "admin"),
+        _ => false,
+    };
+    if !is_fresh_admin {
+        return render_template(
+            ErrorTemplate {
+                page_title: "403 Akses Ditolak - ZakiTopup".to_string(),
+                nav,
+                code: 403,
+                heading: "403 - Akses Ditolak".to_string(),
+                message: "Halaman Control Panel Administrator hanya dapat dibuka oleh akun resmi dengan status Administrator."
+                    .to_string(),
+                cta_href: "/login".to_string(),
+                cta_label: "Login sebagai Admin".to_string(),
+            },
+            StatusCode::FORBIDDEN,
+        );
     }
 
     let stats = repo::get_dashboard_stats(&state.db).await?;
-    let api_config = repo::get_api_config(&state.db).await?;
+    let api_config_raw = repo::get_api_config(&state.db).await?;
+    let api_config = ApiConfigPublic::from(&api_config_raw);
     let transactions: Vec<TxRowVm> = repo::list_transactions(&state.db)
         .await?
         .into_iter()

@@ -1337,22 +1337,34 @@ mod pg {
         rows.iter().map(map_tx_detail).collect()
     }
 
+    /// Hardened exact-match transaction search to eliminate cross-tenant PII scraping.
     pub async fn search_transactions(pool: &PgPool, query: &str) -> AppResult<Vec<TransactionDetail>> {
         let clean = query.trim();
-        if clean.is_empty() {
+        if clean.len() < 10 {
             return Ok(vec![]);
         }
-        let pattern = format!("%{}%", clean);
-        let phone_pattern = format!("%{}%", normalize_phone(clean));
+        let upper = clean.to_uppercase();
+        if upper.starts_with("INV-") {
+            if upper.len() < 12 {
+                return Ok(vec![]);
+            }
+            let sql = format!(
+                "{} WHERE UPPER(t.invoice_id) = $1 ORDER BY t.created_at DESC LIMIT 10",
+                TX_SELECT_JOIN
+            );
+            let rows = sqlx::query(&sql).bind(&upper).fetch_all(pool).await?;
+            return rows.iter().map(map_tx_detail).collect();
+        }
+
+        let norm_phone = normalize_phone(clean);
+        if norm_phone.len() < 10 || !norm_phone.chars().all(|c| c.is_ascii_digit()) {
+            return Ok(vec![]);
+        }
         let sql = format!(
-            "{} WHERE t.invoice_id ILIKE $1 OR t.whatsapp ILIKE $1 OR t.whatsapp ILIKE $2 ORDER BY t.created_at DESC LIMIT 50",
+            "{} WHERE t.whatsapp = $1 ORDER BY t.created_at DESC LIMIT 20",
             TX_SELECT_JOIN
         );
-        let rows = sqlx::query(&sql)
-            .bind(&pattern)
-            .bind(&phone_pattern)
-            .fetch_all(pool)
-            .await?;
+        let rows = sqlx::query(&sql).bind(&norm_phone).fetch_all(pool).await?;
         rows.iter().map(map_tx_detail).collect()
     }
 
@@ -1515,8 +1527,18 @@ mod pg {
     }
 
     pub async fn save_api_config(pool: &PgPool, req: &SaveApiConfigRequest) -> AppResult<ApiConfig> {
+        // Write-only secret hygiene: empty key fields preserve existing stored secrets.
         sqlx::query(
-            "INSERT INTO api_config (id, api_url, api_key, secret_key, balance, provider_name) VALUES (1, $1, $2, $3, $4, $5) ON CONFLICT (id) DO UPDATE SET api_url = EXCLUDED.api_url, api_key = EXCLUDED.api_key, secret_key = EXCLUDED.secret_key, balance = EXCLUDED.balance, provider_name = EXCLUDED.provider_name",
+            r#"
+            INSERT INTO api_config (id, api_url, api_key, secret_key, balance, provider_name)
+            VALUES (1, $1, $2, $3, $4, $5)
+            ON CONFLICT (id) DO UPDATE SET
+                api_url = EXCLUDED.api_url,
+                api_key = CASE WHEN EXCLUDED.api_key <> '' THEN EXCLUDED.api_key ELSE api_config.api_key END,
+                secret_key = CASE WHEN EXCLUDED.secret_key <> '' THEN EXCLUDED.secret_key ELSE api_config.secret_key END,
+                balance = EXCLUDED.balance,
+                provider_name = EXCLUDED.provider_name
+            "#,
         )
         .bind(req.api_url.trim())
         .bind(req.api_key.trim())

@@ -9,14 +9,15 @@ use serde_json::{json, Value};
 
 use crate::{
     db::repo,
-    error::AppResult,
+    error::{AppError, AppResult},
     models::{
-        SaveApiConfigRequest, SaveGameRequest, SavePaymentRequest, SaveProductRequest,
-        SaveVoucherRequest, SimulateStatusRequest, ToggleActiveRequest, UpdateNoteRequest,
-        UpdateUserPointsRequest,
+        ApiConfigPublic, SaveApiConfigRequest, SaveGameRequest, SavePaymentRequest,
+        SaveProductRequest, SaveVoucherRequest, SimulateStatusRequest, ToggleActiveRequest,
+        UpdateNoteRequest, UpdateUserPointsRequest,
     },
     security::AdminUser,
     state::AppState,
+    utils::{is_safe_asset_url, is_safe_outbound_https_url},
 };
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -54,7 +55,8 @@ async fn overview(
     let payments = repo::list_payment_methods(&state.db, true).await?;
     let users = repo::list_users(&state.db).await?;
     let vouchers = repo::list_vouchers(&state.db).await?;
-    let api_config = repo::get_api_config(&state.db).await?;
+    let api_config_raw = repo::get_api_config(&state.db).await?;
+    let api_config = ApiConfigPublic::from(&api_config_raw);
     let api_logs = repo::list_api_logs(&state.db).await?;
 
     Ok(Json(json!({
@@ -102,6 +104,24 @@ async fn save_game(
     _admin: AdminUser,
     Json(req): Json<SaveGameRequest>,
 ) -> AppResult<Json<Value>> {
+    if !is_safe_asset_url(&req.banner) {
+        return Err(AppError::BadRequest(
+            "URL Banner harus diawali 'https://' atau path lokal 'img/' yang valid!".to_string(),
+        ));
+    }
+    if let Some(ref logo) = req.logo {
+        if !logo.trim().is_empty()
+            && !is_safe_asset_url(logo)
+            && !logo
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(AppError::BadRequest(
+                "Nama/URL Logo tidak valid!".to_string(),
+            ));
+        }
+    }
+
     let game = repo::save_game(&state.db, &req).await?;
     Ok(Json(json!({
         "success": true,
@@ -229,10 +249,17 @@ async fn save_api_config(
     _admin: AdminUser,
     Json(req): Json<SaveApiConfigRequest>,
 ) -> AppResult<Json<Value>> {
+    if !is_safe_outbound_https_url(&req.api_url) {
+        return Err(AppError::BadRequest(
+            "API URL harus menggunakan HTTPS publik yang valid (alamat internal/localhost ditolak)."
+                .to_string(),
+        ));
+    }
+
     let cfg = repo::save_api_config(&state.db, &req).await?;
     Ok(Json(json!({
         "success": true,
-        "api_config": cfg
+        "api_config": ApiConfigPublic::from(&cfg)
     })))
 }
 
