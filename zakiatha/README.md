@@ -31,7 +31,7 @@ Platform toko top-up game, pulsa seluler, voucher digital, dan e-wallet berbasis
 - **Wizard Pembelian 4 Langkah**: Input data akun dinamis per game, pilih nominal dengan filter kategori, pilih kanal pembayaran (QRIS, E-Wallet, Virtual Account, Gerai Retail) + kalkulasi biaya admin otomatis, kode voucher diskon, dan pemotongan saldo poin.
 - **Sistem Invoice & Pelacakan Pesanan**: Generator ID invoice acak non-enumerable (`INV-YYYYMMDD-XXXXXXXX`), hitung mundur batas bayar 24 jam, cetak struk/PDF, serta pencarian exact-match dengan masking nomor HP untuk melindungi privasi pelanggan.
 - **Akun Member & Poin Cashback**: Registrasi, login, manajemen profil, ganti password, riwayat pesanan berfilter tanggal/status, dan cashback poin otomatis 1% saat transaksi sukses.
-- **Dashboard Admin 7 Tab**: Statistik pendapatan real-time, kelola transaksi, CRUD katalog game, CRUD produk nominal + kode SKU Digiflazz, toggle metode pembayaran, manajemen poin user, CRUD voucher diskon, serta konfigurasi & log API reseller pihak ketiga.
+- **Dashboard Admin 7 Tab**: Statistik pendapatan real-time, kelola transaksi, CRUD katalog game, CRUD produk nominal + kode SKU provider, toggle metode pembayaran, manajemen poin user, CRUD voucher diskon, serta konfigurasi & log API reseller pihak ketiga.
 - **Hardening Keamanan Bawaan**: Argon2id password hashing, HS256 JWT dalam cookie `HttpOnly`/`SameSite=Lax` dengan revokasi server-side, validasi CSRF (`Sec-Fetch-Site` + `Origin`), rate limiting berbasis `ConnectInfo<SocketAddr>`, perlindungan brute-force login per-IP & per-akun, pencegahan SSRF pada URL API reseller, dan security headers lengkap (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `nosniff`).
 
 ---
@@ -300,7 +300,7 @@ Sebelum membuka toko untuk pelanggan publik, pastikan seluruh poin ini terpenuhi
 - [ ] `TRUST_PROXY=true` hanya diaktifkan jika server berada di balik reverse proxy (Cloudflare/Nginx/Railway/Render), dan port `3000` tidak diekspos langsung ke internet publik (bind ke `127.0.0.1` saat memakai Nginx lokal).
 - [ ] `ENABLE_PAYMENT_SIMULATOR=false` (atau tidak diset) agar tidak ada simulasi status bayar di produksi.
 - [ ] Password akun `admin` sudah kuat (minimal 12+ karakter unik) dan akun demo `gamer` tidak dipakai di produksi.
-- [ ] Koneksi Payment Gateway nyata (Midtrans / Xendit / Tripay) & Reseller API (Digiflazz) memakai endpoint webhook dengan verifikasi signature kriptografis (`HMAC-SHA256` / `MD5` resmi provider).
+- [ ] Koneksi Payment Gateway nyata (Midtrans / Xendit / Tripay) & Reseller API pihak ketiga memakai endpoint webhook dengan verifikasi signature kriptografis (`HMAC-SHA256` / signature resmi provider).
 - [ ] File `.env`, `data/`, dan `target/` tetap berada di `.gitignore`.
 
 ---

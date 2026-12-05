@@ -4,11 +4,60 @@
 
 ---
 
+## Cara Clone & Install ke Device Anda
+
+Siapkan terlebih dahulu **Git** dan **Rust Toolchain** ([rustup.rs](https://rustup.rs/)), lalu jalankan langkah berikut di terminal perangkat Anda:
+
+### 1. Clone Repositori
+
+```bash
+git clone https://github.com/zakiatha/zakiatha-store.git
+cd zakiatha-store/zakiatha
+```
+
+### 2. Buat File Konfigurasi `.env`
+
+Salin template environment yang sudah disediakan (isi dengan database & kunci acak milik Anda sendiri):
+
+```bash
+# Linux / macOS
+cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+Buka file `.env` dan sesuaikan minimal `DATABASE_URL` (URI PostgreSQL/Supabase Anda) serta `JWT_SECRET` (string acak minimal 32 karakter).
+
+### 3. Jalankan Aplikasi di Lokal
+
+```bash
+# Linux / macOS / Windows (MSVC toolchain)
+cargo run
+```
+
+Khusus **Windows (GNU toolchain)** jika terjadi konflik linker 32-bit, jalankan lewat skrip bantu:
+
+```powershell
+.\run.ps1
+```
+
+### 4. Buka di Browser
+
+Setelah kompilasi selesai, buka:
+- **Storefront**: `http://localhost:3000`
+- **Health Check**: `http://localhost:3000/api/health`
+- **Dashboard Admin**: `http://localhost:3000/admin`
+
+> **Panduan Konfigurasi Detail** (koneksi database, peta file krusial untuk domain/branding Anda, deploy Docker/VPS, dan checklist keamanan): baca [`zakiatha/README.md`](zakiatha/README.md) dan [`zakiatha/.env.example`](zakiatha/.env.example).
+
+---
+
 ## Mengapa Proyek Ini Dibuat?
 
 Proyek ini dibangun sebagai **dokumentasi teknis pribadi sekaligus laboratorium rekayasa backend & keamanan web menggunakan Rust**.
 
-Pada versi awal, website ini berjalan sebagai aplikasi *Single Page Application* (SPA) statis berbasis HTML/CSS/JavaScript dengan akses database langsung dari sisi klien. Pendekatan tersebut cepat untuk prototipe, namun memiliki keterbatasan mendasar untuk aplikasi transaksi finansial: logika harga rentan dimanipulasi di browser, kredensial koneksi mudah terbaca di *DevTools*, dan sesi admin berbasis `localStorage` tidak aman.
+Pada versi awal, website ini berjalan sebagai aplikasi *Single Page Application* (SPA) statis berbasis HTML/CSS/JavaScript dengan akses database langsung dari sisi klien. Pendekatan tersebut cepat untuk prototipe, namun memiliki keterbatasan mendasar untuk aplikasi transaksi: logika harga rentan dimanipulasi di browser, kredensial koneksi mudah terbaca di *DevTools*, dan sesi admin berbasis `localStorage` tidak aman.
 
 Melalui penulisan ulang total ke **Rust**, proyek ini mendokumentasikan bagaimana sebuah web e-commerce top-up dapat dibangun secara utuh dari satu binary server yang:
 1. **Aman secara arsitektur** (*Backend-for-Frontend*), di mana seluruh autentikasi, perhitungan harga, kuota voucher, dan mutasi poin diputuskan sepenuhnya di server.
@@ -36,7 +85,7 @@ Sebagai dokumentasi jujur atas kondisi proyek saat ini, berikut keterbatasan yan
 
 | Keterbatasan | Penjelasan | Rencana Pengembangan |
 | --- | --- | --- |
-| **Payment Gateway & Provider Reseller Masih Simulasi** | Kanal pembayaran (QRIS/VA/Retail) dan integrasi Digiflazz baru berupa struktur payload, log, dan simulator admin (yang dikunci mati secara default lewat `ENABLE_PAYMENT_SIMULATOR=false`). | Integrasi API live payment gateway (Midtrans / Xendit / Tripay) + endpoint webhook terverifikasi tanda tangan kriptografis (`HMAC-SHA256`) dan panggilan HTTP nyata ke API Digiflazz. |
+| **Payment Gateway & Provider Reseller Masih Simulasi** | Kanal pembayaran (QRIS/VA/Retail) dan integrasi API reseller pihak ketiga baru berupa struktur payload, log, dan simulator admin (yang dikunci mati secara default lewat `ENABLE_PAYMENT_SIMULATOR=false`). | Integrasi API live payment gateway (Midtrans / Xendit / Tripay) + endpoint webhook terverifikasi tanda tangan kriptografis (`HMAC-SHA256`) dan panggilan HTTP nyata ke API provider top-up. |
 | **Tidak Cocok untuk Static Hosting (Vercel)** | Karena berjalan sebagai server HTTP Rust persisten (`TcpListener`), proyek ini tidak lagi bisa dideploy sebagai situs statis di Vercel seperti versi JS lama. | Deploy menggunakan `Dockerfile` ke Railway, Render, Fly.io, atau VPS Linux + Nginx / Cloudflare Tunnel. |
 | **Rate Limiter & Revokasi Token Masih In-Memory** | `SecurityGuard` menggunakan `DashMap` di memori lokal proses server — sangat cepat untuk single-instance, tetapi status blokir/revokasi akan reset saat server restart dan tidak dibagikan antar-node jika dijalankan multi-replica. | Migrasi state rate limiter & token blacklist ke **Redis** jika aplikasi di-scale horizontal. |
 | **Belum Ada Notifikasi Otomatis (WA / Email)** | Pembeli menerima halaman invoice dan tombol bagikan WhatsApp manual, namun server belum mengirim pesan otomatis via WhatsApp Gateway atau SMTP saat status berubah. | Tambahkan worker asinkron untuk notifikasi WhatsApp API / email transaksi. |
@@ -48,7 +97,7 @@ Sebagai dokumentasi jujur atas kondisi proyek saat ini, berikut keterbatasan yan
 
 ```text
 zakiatha-store/
-├── README.md                  # Halaman utama & catatan arsitektur proyek ini
+├── README.md                  # Halaman utama, quick install, & catatan arsitektur proyek
 └── zakiatha/                  # Kode sumber lengkap aplikasi Full-Stack Rust
     ├── Cargo.toml             # Manifest & dependensi Rust
     ├── Dockerfile             # Multi-stage Docker build untuk produksi
@@ -60,27 +109,6 @@ zakiatha-store/
     ├── templates/             # 10 template SSR Askama (HTML auto-escaped)
     └── static/                # Stylesheet, aset gambar layanan, & interaksi UI ringan
 ```
-
----
-
-## Panduan Instalasi & Konfigurasi Lengkap
-
-Untuk langkah instalasi dari awal, cara menghubungkan ke database PostgreSQL/Supabase Anda sendiri, peta file krusial yang perlu diubah untuk domain & branding Anda, daftar endpoint API, hingga checklist keamanan sebelum *go-live*, baca dokumentasi teknis lengkap di:
-
-- **Panduan Lengkap**: [`zakiatha/README.md`](zakiatha/README.md)
-- **Template Environment**: [`zakiatha/.env.example`](zakiatha/.env.example)
-
-### Quick Start Lokal
-
-```bash
-git clone https://github.com/zakiatha/zakiatha-store.git
-cd zakiatha-store/zakiatha
-cp .env.example .env
-# Edit .env dengan DATABASE_URL dan JWT_SECRET milik Anda sendiri
-cargo run
-```
-
-> **Catatan Windows**: Jika mengalami konflik linker 32-bit, jalankan `.\run.ps1` di dalam folder `zakiatha/`.
 
 ---
 
