@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="settings-layout" data-page="settings">
-    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+    <div class="breadcrumb-nav">
         <a href="/">Home</a>
         <span>/</span>
         <span style="color: var(--text-primary); font-weight:600;">Pengaturan Akun</span>
@@ -39,12 +39,12 @@
             </span>
         </div>
 
-        <div style="margin-top: 20px; display: flex; gap: 12px;">
-            <button type="button" class="btn-grad" style="flex: 1; padding: 12px; margin: 0;" id="btn-edit-profile">
+        <div class="settings-action-row">
+            <button type="button" class="btn-grad" style="padding: 12px; margin: 0;" id="btn-edit-profile">
                 <i data-lucide="edit-3" style="width: 16px; height: 16px;"></i>
                 <span>Edit Profil</span>
             </button>
-            <button type="button" class="btn-action-small danger" style="flex: 1; padding: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px;" id="btn-logout-settings">
+            <button type="button" class="btn-action-small danger" style="padding: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px;" id="btn-logout-settings">
                 <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
                 <span>Keluar Akun</span>
             </button>

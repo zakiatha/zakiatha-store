@@ -3,7 +3,7 @@
 {% block content %}
 <div class="invoice-layout" data-page="invoice" data-invoice-id="{{ invoice_id }}" data-status="{{ status }}" data-expires-at="{{ expires_at_iso }}">
     <!-- Breadcrumb -->
-    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+    <div class="breadcrumb-nav">
         <a href="/">Home</a>
         <span>/</span>
         <span>Invoice</span>
@@ -98,7 +98,7 @@
             <p style="font-size: 13px; color: var(--text-secondary); max-width: 420px;">
                 Pembayaran telah diverifikasi. Kode voucher belanja Anda terbit di bawah ini:
             </p>
-            <div style="background: rgba(16, 185, 129, 0.1); padding: 12px 24px; border-radius: var(--radius-sm); border: 1px solid rgba(16, 185, 129, 0.2); font-family: monospace; font-size: 14px; font-weight: 700; color: var(--success); width: 100%; max-width: 400px; text-align: center;">
+            <div style="background: rgba(16, 185, 129, 0.1); padding: 12px 18px; border-radius: var(--radius-sm); border: 1px solid rgba(16, 185, 129, 0.2); font-family: monospace; font-size: 14px; font-weight: 700; color: var(--success); width: 100%; max-width: 400px; text-align: center; word-break: break-word; overflow-wrap: anywhere;">
                 KODE VOUCHER / SN: {{ voucher_sn }}
             </div>
             {% else %}

@@ -2,14 +2,14 @@
 
 {% block content %}
 <div class="admin-layout" data-page="admin" id="admin-root" data-games="{{ games_json }}" data-products="{{ products_json }}">
-    <div style="display: flex; gap: 8px; font-size: 14px; color: var(--text-secondary);">
+    <div class="breadcrumb-nav">
         <a href="/">Home</a>
         <span>/</span>
         <span style="color: var(--text-primary); font-weight:600;">Dashboard Admin</span>
     </div>
 
     <div class="panel-header-actions">
-        <h1 class="gradient-text" style="font-size: 32px;">Control Panel Administrator</h1>
+        <h1 class="gradient-text" style="font-size: clamp(22px, 3vw, 32px);">Control Panel Administrator</h1>
         <span class="badge popular" style="padding: 6px 12px; font-weight: 800; font-size: 12px;">RUST ADMIN ENGINE</span>
     </div>
 
@@ -45,7 +45,7 @@
             <button type="button" class="admin-tab-btn" data-tab="apiconfig">API Reseller 3rd Party</button>
         </div>
 
-        <div style="padding: 32px;">
+        <div class="admin-panel-body">
             <!-- 1. TRANSACTIONS PANEL -->
             <div class="admin-panel active" id="panel-transactions">
                 <h3 class="panel-title" style="margin-bottom: 20px;">Daftar Riwayat Pemesanan</h3>

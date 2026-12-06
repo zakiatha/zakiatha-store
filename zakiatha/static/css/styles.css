@@ -478,8 +478,9 @@ body, header, .card-glass, .form-input, td, th, .btn-action-small, .hud-panel, f
 html {
     scroll-behavior: smooth;
     font-size: 16px;
-    overflow-x: hidden;
+    overflow-x: clip;
     width: 100%;
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -487,11 +488,16 @@ body {
     background-color: var(--bg-base);
     color: var(--text-primary);
     line-height: 1.6;
-    overflow-x: hidden;
+    overflow-x: clip;
     width: 100%;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
+}
+
+img, svg, video, canvas {
+    max-width: 100%;
 }
 
 /* Scrollbar Customization */
@@ -2520,8 +2526,9 @@ input:checked + .slider-switch:before {
         position: fixed;
         top: 0;
         right: 0;
-        width: 280px;
+        width: min(300px, 86vw);
         height: 100vh;
+        height: 100dvh;
         background: var(--bg-surface);
         border-left: 1px solid var(--border-color);
         flex-direction: column;
@@ -2827,21 +2834,16 @@ input:checked + .slider-switch:before {
 /* --- Very small phones (< 360px) --- */
 @media (max-width: 360px) {
     .game-grid {
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        gap: 10px !important;
     }
-    
+
     .product-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
     }
 
     .nav-links {
-        width: 100%;
-        right: -100%;
-    }
-
-    .nav-links.open {
-        right: 0;
+        width: min(300px, 90vw);
     }
 }
 
@@ -3892,4 +3894,453 @@ input:checked + .slider-switch:before {
 .footer-contact-link:hover { color: var(--primary); }
 .hero-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.4); cursor: pointer; transition: all 0.3s ease; }
 .hero-dot.active { width: 24px; border-radius: 999px; background: var(--primary); }
+
+/* ==========================================================================
+   UNIVERSAL MULTI-DEVICE RESPONSIVE FIT LAYER
+   Small Phone (320-375px) -> Phone (376-639px) -> Tablet (640-1024px)
+   -> Laptop (1025-1440px) -> Desktop / Ultrawide (1441px+)
+   ========================================================================== */
+
+/* Global flex/grid child overflow protection */
+.container,
+main,
+.detail-layout > *,
+.detail-steps,
+.detail-game-sidebar,
+.step-card,
+.admin-layout > *,
+.settings-layout > *,
+.invoice-layout > *,
+.track-layout > *,
+.track-item > *,
+.footer-container > * {
+    min-width: 0;
+}
+
+/* Fluid Hero Carousel — fits laptops above-the-fold and never overlaps arrows */
+.hero-carousel {
+    position: relative;
+    width: 100%;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface-elevated);
+    box-shadow: var(--shadow-md);
+    height: clamp(260px, 31vw, 360px);
+}
+
+.hero-carousel .hero-content {
+    position: relative;
+    z-index: 3;
+    max-width: 640px;
+    padding: clamp(24px, 3.5vw, 44px) clamp(56px, 6.5vw, 76px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+}
+
+.hero-carousel .hero-content h1 {
+    font-size: clamp(20px, 3vw, 36px);
+    font-family: var(--font-heading);
+    font-weight: 800;
+    margin-bottom: 12px;
+    line-height: 1.2;
+    color: #ffffff;
+}
+
+.hero-carousel .hero-content p {
+    font-size: clamp(12px, 1.3vw, 14px);
+    line-height: 1.55;
+    color: var(--text-secondary);
+    margin-bottom: clamp(14px, 2vw, 22px);
+}
+
+/* Admin & Settings responsive helpers */
+.admin-panel-body {
+    padding: clamp(14px, 3vw, 32px);
+}
+
+.admin-tabs {
+    display: flex;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.admin-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.admin-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.voucher-input-row {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+}
+
+.voucher-input-row .form-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.settings-action-row {
+    margin-top: 20px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.settings-action-row > * {
+    flex: 1 1 160px;
+    min-width: 0;
+}
+
+.breadcrumb-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
+.va-copy-box {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+}
+
+.va-number {
+    font-size: clamp(16px, 4.5vw, 22px);
+    word-break: break-all;
+    overflow-wrap: anywhere;
+}
+
+.settings-info-value,
+.invoice-row > div,
+.track-item-inv {
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.modal-content,
+.modal-card {
+    width: min(94vw, 560px);
+    max-width: 100%;
+    max-height: 88dvh;
+    overflow-y: auto;
+}
+
+/* Large Desktop / Ultrawide (>= 1441px) */
+@media (min-width: 1441px) {
+    .container {
+        max-width: min(1360px, 100%);
+    }
+
+    .game-card-wrapper {
+        flex: 0 0 calc(20% - 19.2px) !important; /* 5 crisp cards on large screens */
+    }
+}
+
+/* Laptop & Medium Desktop (1025px - 1440px) */
+@media (min-width: 1025px) and (max-width: 1440px) {
+    .container {
+        max-width: min(1280px, 100%);
+    }
+
+    .hero-carousel {
+        height: clamp(270px, 28vw, 336px);
+    }
+}
+
+/* Prevent carousel arrows from protruding outside viewport on <= 1240px */
+@media (max-width: 1240px) {
+    .game-grid-container .slide-arrow.prev {
+        left: 6px;
+    }
+
+    .game-grid-container .slide-arrow.next {
+        right: 6px;
+    }
+}
+
+/* Tablet Portrait & Landscape (641px - 1024px) */
+@media (max-width: 1024px) {
+    .search-filter-bar {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .search-box {
+        flex: 1 1 260px;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .category-tabs {
+        width: 100%;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    }
+
+    .category-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .tab-btn {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .detail-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .detail-game-card {
+        position: relative;
+        top: 0;
+    }
+
+    .detail-banner {
+        max-height: 240px;
+        object-fit: cover;
+        width: 100%;
+    }
+
+    .panel-header-actions {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
+/* Tablet Small & Large Mobile (<= 768px) */
+@media (max-width: 768px) {
+    .mobile-bottom-nav {
+        display: flex;
+        height: calc(64px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    body {
+        padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .hero-carousel {
+        height: auto !important;
+        min-height: 230px;
+    }
+
+    .hero-carousel .hero-slide {
+        min-height: 230px;
+    }
+
+    .hero-carousel .hero-content {
+        padding: 24px 48px 40px !important;
+        min-height: 230px;
+    }
+
+    .hero-carousel .slide-arrow {
+        width: 32px !important;
+        height: 32px !important;
+    }
+
+    .hero-carousel .slide-arrow.prev {
+        left: 8px !important;
+    }
+
+    .hero-carousel .slide-arrow.next {
+        right: 8px !important;
+    }
+
+    .product-grid {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+        gap: 10px;
+    }
+
+    .track-item {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 12px;
+    }
+
+    .track-item-right {
+        width: 100%;
+        flex-direction: row !important;
+        justify-content: space-between;
+        align-items: center !important;
+        flex-wrap: wrap;
+        padding-top: 8px;
+        border-top: 1px dashed var(--border-color);
+    }
+
+    .auth-card {
+        width: 100%;
+        padding: 24px 18px;
+    }
+
+    /* Minimum touch target height on touchscreens */
+    .btn-grad,
+    .btn-primary,
+    .tab-btn,
+    .nominal-tab-btn,
+    .admin-tab-btn,
+    .form-input {
+        min-height: 42px;
+    }
+}
+
+/* Standard & Compact Smartphones (<= 480px) */
+@media (max-width: 480px) {
+    .container {
+        padding: 0 12px;
+    }
+
+    .hero-carousel {
+        min-height: 210px;
+        margin-bottom: 20px !important;
+    }
+
+    .hero-carousel .hero-slide {
+        min-height: 210px;
+    }
+
+    .hero-carousel .hero-content {
+        padding: 20px 42px 36px !important;
+        min-height: 210px;
+    }
+
+    .hero-carousel .hero-content h1 {
+        font-size: clamp(18px, 5.5vw, 22px) !important;
+        margin-bottom: 8px !important;
+    }
+
+    .hero-carousel .hero-content .btn-primary {
+        padding: 8px 14px !important;
+        font-size: 12px !important;
+        min-height: 38px;
+    }
+
+    .step-wizard-bar {
+        padding: 10px 12px !important;
+        gap: 4px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+    }
+
+    .step-wizard-item {
+        gap: 4px;
+        font-size: 11px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .wizard-circle {
+        width: 22px;
+        height: 22px;
+        font-size: 11px;
+    }
+
+    .wizard-connector {
+        min-width: 10px;
+    }
+
+    .step-card {
+        padding: 16px 14px;
+    }
+
+    .product-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .product-card {
+        padding: 12px 10px;
+        min-width: 0;
+    }
+
+    .product-card-title {
+        font-size: 12px;
+        word-break: break-word;
+    }
+
+    .product-card-price {
+        font-size: 13px;
+    }
+
+    .voucher-input-row {
+        flex-wrap: wrap;
+    }
+
+    .voucher-input-row .btn-grad {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .invoice-details,
+    .payment-instructions-box,
+    .invoice-status-banner {
+        padding: 18px 14px;
+    }
+
+    .qris-code-container svg {
+        width: min(180px, 60vw);
+        height: auto;
+    }
+
+    #toast-container {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: calc(100vw - 24px);
+    }
+
+    .toast-notification {
+        width: 100%;
+        font-size: 12px;
+        padding: 10px 14px;
+    }
+}
+
+/* Ultra-Small Smartphones (<= 340px) */
+@media (max-width: 340px) {
+    .game-card-wrapper {
+        flex: 0 0 calc(78% - 8px) !important;
+    }
+
+    .product-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-carousel .hero-content {
+        padding: 16px 36px 34px !important;
+    }
+}
+
+/* Accessibility: Reduced Motion Guardrail */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
 
