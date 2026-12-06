@@ -197,6 +197,26 @@ pub struct AuthUser(pub SessionClaims);
 #[derive(Debug, Clone)]
 pub struct AdminUser(#[allow(dead_code)] pub SessionClaims);
 
+/// Extracts client IP safely in both standard Axum (`ConnectInfo<SocketAddr>`) and Vercel serverless runtimes.
+#[derive(Debug, Clone)]
+pub struct ClientIp(pub String);
+
+impl FromRequestParts<Arc<AppState>> for ClientIp {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let peer_addr = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0);
+        let ip = resolve_client_ip(&parts.headers, peer_addr, state.config.trust_proxy);
+        Ok(ClientIp(ip))
+    }
+}
+
 impl FromRequestParts<Arc<AppState>> for OptionalAuth {
     type Rejection = AppError;
 
@@ -406,17 +426,13 @@ pub fn resolve_client_ip(
     trust_proxy: bool,
 ) -> String {
     if trust_proxy {
-        if let Some(cf) = headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()) {
-            let clean = cf.trim();
-            if !clean.is_empty() && clean.len() <= 64 {
-                return clean.to_string();
-            }
-        }
-        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = xff.split(',').next() {
-                let clean = first.trim();
-                if !clean.is_empty() && clean.len() <= 64 {
-                    return clean.to_string();
+        for hdr in ["x-vercel-forwarded-for", "cf-connecting-ip", "x-forwarded-for"] {
+            if let Some(val) = headers.get(hdr).and_then(|v| v.to_str().ok()) {
+                if let Some(first) = val.split(',').next() {
+                    let clean = first.trim();
+                    if !clean.is_empty() && clean.len() <= 64 {
+                        return clean.to_string();
+                    }
                 }
             }
         }

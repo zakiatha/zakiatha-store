@@ -7,6 +7,7 @@ maestroparfum/
 network-testbed/
 refrensi-UI-desain/
 skripsi/
+absensi-faiz/
 user.md
 migrate-supabase.js
 skills-lock.json
@@ -15,6 +16,10 @@ skills-lock.json
 .env
 *.env
 *.env.*
+!.env.example
+/target/
+/data/
+Cargo.lock
 chat.md
 supabase.schema.sql
 migrate-supabase.js

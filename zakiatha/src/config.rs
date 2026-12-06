@@ -15,6 +15,7 @@ pub struct AppConfig {
     pub enable_payment_simulator: bool,
     pub rate_limit_per_min: u32,
     pub allowed_origins: Vec<String>,
+    pub is_vercel: bool,
 }
 
 impl AppConfig {
@@ -27,44 +28,58 @@ impl AppConfig {
             .and_then(|p| p.parse::<u16>().ok())
             .unwrap_or(3000);
 
-        let database_url = env::var("DATABASE_URL")
-            .expect("DATABASE_URL harus diatur di file .env atau environment variable");
-
+        let is_vercel = env::var("VERCEL").is_ok();
         let is_production = env::var("APP_ENV")
             .map(|v| v.eq_ignore_ascii_case("production") || v.eq_ignore_ascii_case("prod"))
             .unwrap_or(false);
 
-        // Never use a hardcoded secret literal in source code.
-        // Prefer JWT_SECRET, then SUPABASE_SECRET_KEY, otherwise generate a fresh 32-byte CSPRNG key.
+        // Support both standard DATABASE_URL and Vercel's Supabase integration env vars.
+        let database_url = env::var("DATABASE_URL")
+            .or_else(|_| env::var("POSTGRES_URL"))
+            .or_else(|_| env::var("POSTGRES_PRISMA_URL"))
+            .or_else(|_| env::var("POSTGRES_URL_NON_POOLING"))
+            .or_else(|_| env::var("SUPABASE_DB_URL"))
+            .unwrap_or_default();
+
+        // Never hardcode a fallback secret literal in source code.
         let jwt_secret = match env::var("JWT_SECRET")
             .ok()
             .filter(|s| s.trim().len() >= 24)
             .or_else(|| {
+                env::var("SUPABASE_JWT_SECRET")
+                    .ok()
+                    .filter(|s| s.trim().len() >= 24)
+            })
+            .or_else(|| {
                 env::var("SUPABASE_SECRET_KEY")
+                    .ok()
+                    .filter(|s| s.trim().len() >= 24)
+            })
+            .or_else(|| {
+                env::var("SUPABASE_SERVICE_ROLE_KEY")
                     .ok()
                     .filter(|s| s.trim().len() >= 24)
             }) {
             Some(secret) => secret,
             None => {
-                if is_production {
+                if is_production && !is_vercel {
                     panic!("JWT_SECRET (minimal 24 karakter) wajib diatur saat APP_ENV=production!");
                 }
                 let mut key = [0u8; 32];
                 rand::rngs::OsRng.fill_bytes(&mut key);
-                warn!("JWT_SECRET tidak diatur; menggunakan kunci acak CSPRNG sementara untuk sesi proses ini.");
+                warn!("JWT_SECRET tidak diatur; menggunakan kunci acak CSPRNG sementara untuk proses ini.");
                 URL_SAFE_NO_PAD.encode(key)
             }
         };
 
         let secure_cookies = env::var("SECURE_COOKIES")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(is_production);
+            .unwrap_or(is_production || is_vercel);
 
         let trust_proxy = env::var("TRUST_PROXY")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
+            .unwrap_or(is_vercel);
 
-        // Payment simulator is strictly OFF by default for security.
         let enable_payment_simulator = env::var("ENABLE_PAYMENT_SIMULATOR")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
@@ -74,12 +89,28 @@ impl AppConfig {
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(90);
 
-        let allowed_origins = env::var("ALLOWED_ORIGINS")
+        let mut allowed_origins: Vec<String> = env::var("ALLOWED_ORIGINS")
             .unwrap_or_default()
             .split(',')
             .map(|s| s.trim().to_lowercase())
             .filter(|s| !s.is_empty())
             .collect();
+
+        for vercel_host_var in ["VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"] {
+            if let Ok(h) = env::var(vercel_host_var) {
+                let clean = h.trim().to_lowercase();
+                if !clean.is_empty() {
+                    let origin = if clean.starts_with("http") {
+                        clean
+                    } else {
+                        format!("https://{}", clean)
+                    };
+                    if !allowed_origins.contains(&origin) {
+                        allowed_origins.push(origin);
+                    }
+                }
+            }
+        }
 
         Self {
             host,
@@ -91,6 +122,7 @@ impl AppConfig {
             enable_payment_simulator,
             rate_limit_per_min,
             allowed_origins,
+            is_vercel,
         }
     }
 

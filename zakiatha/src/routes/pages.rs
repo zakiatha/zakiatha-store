@@ -299,6 +299,7 @@ pub struct TrackQuery {
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/", get(home_page))
+        .route("/api/index", get(home_page))
         .route("/game/{slug}", get(detail_page))
         .route("/invoice/{invoice_id}", get(invoice_page))
         .route("/track", get(track_page))

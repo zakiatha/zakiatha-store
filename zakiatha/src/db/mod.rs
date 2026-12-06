@@ -41,17 +41,27 @@ impl Database {
 }
 
 pub async fn init_database(database_url: &str) -> AppResult<Database> {
-    match try_init_postgres(database_url).await {
-        Ok(pool) => Ok(Database::Postgres(pool)),
-        Err(err) => {
-            warn!(
-                error = %err,
-                "Supabase PostgreSQL tidak dapat dijangkau (cek DATABASE_URL di .env). Mengaktifkan fallback lokal data/zakitopup-local.json agar aplikasi tetap dapat berjalan."
-            );
-            let local = LocalStore::open_or_seed("data/zakitopup-local.json")?;
-            Ok(Database::Local(Arc::new(local)))
+    if !database_url.trim().is_empty() {
+        match try_init_postgres(database_url).await {
+            Ok(pool) => return Ok(Database::Postgres(pool)),
+            Err(err) => {
+                warn!(
+                    error = %err,
+                    "PostgreSQL tidak dapat dijangkau (cek DATABASE_URL / POSTGRES_URL). Mengaktifkan fallback lokal agar aplikasi tetap berjalan."
+                );
+            }
         }
+    } else {
+        warn!("DATABASE_URL kosong. Mengaktifkan fallback lokal.");
     }
+
+    let fallback_path = if std::env::var("VERCEL").is_ok() {
+        "/tmp/zakitopup-local.json"
+    } else {
+        "data/zakitopup-local.json"
+    };
+    let local = LocalStore::open_or_seed(fallback_path)?;
+    Ok(Database::Local(Arc::new(local)))
 }
 
 async fn try_init_postgres(database_url: &str) -> AppResult<PgPool> {

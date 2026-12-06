@@ -1,0 +1,21 @@
+[package]
+name = "zakiatha-store-vercel"
+version = "2.0.0"
+edition = "2021"
+description = "Vercel Rust Serverless entrypoint for ZakiTopup (Axum + Askama SSR + PostgreSQL SQLx)"
+
+[dependencies]
+zakitopup = { path = "zakiatha" }
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+vercel_runtime = { version = "2", features = ["axum"] }
+
+[[bin]]
+name = "index"
+path = "api/index.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

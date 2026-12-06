@@ -1,8 +1,7 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
-    extract::{ConnectInfo, State},
-    http::HeaderMap,
+    extract::State,
     routing::{delete, get, post, put},
     Json, Router,
 };
@@ -16,8 +15,8 @@ use crate::{
         ChangePasswordRequest, LoginRequest, RegisterRequest, UpdateProfileRequest, UserPublic,
     },
     security::{
-        build_logout_cookie, build_session_cookie, resolve_client_ip, sign_session_token,
-        verify_session_token, AuthUser, OptionalAuth, SESSION_COOKIE_NAME,
+        build_logout_cookie, build_session_cookie, sign_session_token, verify_session_token,
+        AuthUser, ClientIp, OptionalAuth, SESSION_COOKIE_NAME,
     },
     state::AppState,
 };
@@ -35,12 +34,10 @@ pub fn router() -> Router<Arc<AppState>> {
 
 async fn login(
     State(state): State<Arc<AppState>>,
-    ConnectInfo(peer_addr): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
+    ClientIp(ip): ClientIp,
     jar: CookieJar,
     Json(req): Json<LoginRequest>,
 ) -> AppResult<(CookieJar, Json<Value>)> {
-    let ip = resolve_client_ip(&headers, Some(peer_addr), state.config.trust_proxy);
     let ip_key = format!("ip:{}", ip);
     let acct_key = format!("acct:{}", req.identifier.trim().to_lowercase());
 
