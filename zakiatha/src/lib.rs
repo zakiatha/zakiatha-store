@@ -81,7 +81,7 @@ pub async fn build_app() -> Result<(Router, AppConfig), Box<dyn std::error::Erro
 
     let config = AppConfig::from_env();
     info!("Initializing ZakiTopup database layer...");
-    let database = db::init_database(&config.database_url).await?;
+    let database = db::init_database_candidates(&config.database_urls).await?;
     info!(backend = database.backend_name(), "Database layer active");
 
     let state = Arc::new(AppState {

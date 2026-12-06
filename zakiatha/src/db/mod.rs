@@ -41,18 +41,31 @@ impl Database {
 }
 
 pub async fn init_database(database_url: &str) -> AppResult<Database> {
-    if !database_url.trim().is_empty() {
-        match try_init_postgres(database_url).await {
-            Ok(pool) => return Ok(Database::Postgres(pool)),
-            Err(err) => {
-                warn!(
-                    error = %err,
-                    "PostgreSQL tidak dapat dijangkau (cek DATABASE_URL / POSTGRES_URL). Mengaktifkan fallback lokal agar aplikasi tetap berjalan."
-                );
+    let candidates: Vec<String> = if database_url.trim().is_empty() {
+        Vec::new()
+    } else {
+        vec![database_url.trim().to_string()]
+    };
+    init_database_candidates(&candidates).await
+}
+
+pub async fn init_database_candidates(candidates: &[String]) -> AppResult<Database> {
+    if !candidates.is_empty() {
+        for (idx, raw_url) in candidates.iter().enumerate() {
+            let cleaned = sanitize_postgres_url(raw_url);
+            match try_init_postgres(&cleaned).await {
+                Ok(pool) => return Ok(Database::Postgres(pool)),
+                Err(err) => {
+                    warn!(
+                        candidate_index = idx,
+                        error = %err,
+                        "Koneksi PostgreSQL kandidat gagal (cek DATABASE_URL / POSTGRES_URL). Mencoba kandidat berikutnya atau fallback lokal."
+                    );
+                }
             }
         }
     } else {
-        warn!("DATABASE_URL kosong. Mengaktifkan fallback lokal.");
+        warn!("DATABASE_URL / POSTGRES_URL kosong. Mengaktifkan fallback lokal.");
     }
 
     let fallback_path = if std::env::var("VERCEL").is_ok() {
@@ -64,12 +77,54 @@ pub async fn init_database(database_url: &str) -> AppResult<Database> {
     Ok(Database::Local(Arc::new(local)))
 }
 
+/// Strip non-libpq / Vercel-Supabase / Prisma query parameters (`supa`, `pgbouncer`, etc.)
+/// that can cause `sqlx::postgres::PgConnectOptions::from_str` or Supavisor startup handshakes to fail.
+fn sanitize_postgres_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let Some((base, query)) = trimmed.split_once('?') else {
+        if trimmed.contains(".supabase.co") || trimmed.contains(".supabase.com") {
+            return format!("{}?sslmode=require", trimmed);
+        }
+        return trimmed.to_string();
+    };
+
+    let mut has_sslmode = false;
+    let mut kept: Vec<&str> = Vec::new();
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let key = pair.split('=').next().unwrap_or("").to_ascii_lowercase();
+        if matches!(
+            key.as_str(),
+            "supa" | "pgbouncer" | "connection_limit" | "pool_timeout" | "schema"
+        ) {
+            continue;
+        }
+        if key == "sslmode" {
+            has_sslmode = true;
+        }
+        kept.push(pair);
+    }
+
+    if !has_sslmode && (base.contains(".supabase.co") || base.contains(".supabase.com")) {
+        kept.push("sslmode=require");
+    }
+
+    if kept.is_empty() {
+        base.to_string()
+    } else {
+        format!("{}?{}", base, kept.join("&"))
+    }
+}
+
 async fn try_init_postgres(database_url: &str) -> AppResult<PgPool> {
     let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
+    let max_conns = if std::env::var("VERCEL").is_ok() { 5 } else { 10 };
 
     let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .acquire_timeout(Duration::from_secs(10))
+        .max_connections(max_conns)
+        .acquire_timeout(Duration::from_secs(8))
         .connect_with(options)
         .await?;
 

@@ -9,6 +9,7 @@ pub struct AppConfig {
     pub host: String,
     pub port: u16,
     pub database_url: String,
+    pub database_urls: Vec<String>,
     pub jwt_secret: String,
     pub secure_cookies: bool,
     pub trust_proxy: bool,
@@ -33,13 +34,24 @@ impl AppConfig {
             .map(|v| v.eq_ignore_ascii_case("production") || v.eq_ignore_ascii_case("prod"))
             .unwrap_or(false);
 
-        // Support both standard DATABASE_URL and Vercel's Supabase integration env vars.
-        let database_url = env::var("DATABASE_URL")
-            .or_else(|_| env::var("POSTGRES_URL"))
-            .or_else(|_| env::var("POSTGRES_PRISMA_URL"))
-            .or_else(|_| env::var("POSTGRES_URL_NON_POOLING"))
-            .or_else(|_| env::var("SUPABASE_DB_URL"))
-            .unwrap_or_default();
+        // Support both standard DATABASE_URL and Vercel's Supabase integration env vars,
+        // preserving priority order so failover tries pooled & non-pooling endpoints cleanly.
+        let mut database_urls: Vec<String> = Vec::new();
+        for key in [
+            "DATABASE_URL",
+            "POSTGRES_URL",
+            "POSTGRES_URL_NON_POOLING",
+            "POSTGRES_PRISMA_URL",
+            "SUPABASE_DB_URL",
+        ] {
+            if let Ok(val) = env::var(key) {
+                let trimmed = val.trim().to_string();
+                if !trimmed.is_empty() && !database_urls.contains(&trimmed) {
+                    database_urls.push(trimmed);
+                }
+            }
+        }
+        let database_url = database_urls.first().cloned().unwrap_or_default();
 
         // Never hardcode a fallback secret literal in source code.
         let jwt_secret = match env::var("JWT_SECRET")
@@ -116,6 +128,7 @@ impl AppConfig {
             host,
             port,
             database_url,
+            database_urls,
             jwt_secret,
             secure_cookies,
             trust_proxy,
