@@ -2,7 +2,16 @@
 name = "zakitopup"
 version = "2.0.0"
 edition = "2021"
+default-run = "zakitopup"
 description = "ZakiTopup - Full-Stack Rust Web Application (Axum + Askama SSR + PostgreSQL SQLx)"
+
+[[bin]]
+name = "zakitopup"
+path = "src/main.rs"
+
+[[bin]]
+name = "index"
+path = "api/index.rs"
 
 [dependencies]
 axum = { version = "0.8", features = ["macros"] }
@@ -10,6 +19,7 @@ axum-extra = { version = "0.10", features = ["cookie"] }
 tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs", "trace", "compression-gzip", "cors", "limit"] }
+vercel_runtime = { version = "2", features = ["axum"] }
 askama = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

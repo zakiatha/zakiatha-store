@@ -6,9 +6,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends pkg-config ca-c
 
 COPY Cargo.toml ./
 COPY src ./src
+COPY api ./api
 COPY templates ./templates
+COPY static ./static
 
-RUN cargo build --release
+RUN cargo build --release --bin zakitopup
 
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app
