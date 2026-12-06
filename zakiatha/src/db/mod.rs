@@ -50,10 +50,13 @@ pub async fn init_database(database_url: &str) -> AppResult<Database> {
 }
 
 pub async fn init_database_candidates(candidates: &[String]) -> AppResult<Database> {
+    let is_vercel = std::env::var("VERCEL").is_ok();
+    let max_attempts = if is_vercel { 2 } else { candidates.len() };
+
     if !candidates.is_empty() {
-        for (idx, raw_url) in candidates.iter().enumerate() {
+        for (idx, raw_url) in candidates.iter().take(max_attempts).enumerate() {
             let cleaned = sanitize_postgres_url(raw_url);
-            match try_init_postgres(&cleaned).await {
+            match try_init_postgres(&cleaned, is_vercel).await {
                 Ok(pool) => return Ok(Database::Postgres(pool)),
                 Err(err) => {
                     warn!(
@@ -68,7 +71,7 @@ pub async fn init_database_candidates(candidates: &[String]) -> AppResult<Databa
         warn!("DATABASE_URL / POSTGRES_URL kosong. Mengaktifkan fallback lokal.");
     }
 
-    let fallback_path = if std::env::var("VERCEL").is_ok() {
+    let fallback_path = if is_vercel {
         "/tmp/zakitopup-local.json"
     } else {
         "data/zakitopup-local.json"
@@ -118,19 +121,50 @@ fn sanitize_postgres_url(raw: &str) -> String {
     }
 }
 
-async fn try_init_postgres(database_url: &str) -> AppResult<PgPool> {
+async fn try_init_postgres(database_url: &str, is_vercel: bool) -> AppResult<PgPool> {
     let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
-    let max_conns = if std::env::var("VERCEL").is_ok() { 5 } else { 10 };
+    let max_conns = if is_vercel { 5 } else { 10 };
+    let acquire_secs = if is_vercel { 4 } else { 8 };
 
     let pool = PgPoolOptions::new()
         .max_connections(max_conns)
-        .acquire_timeout(Duration::from_secs(8))
+        .acquire_timeout(Duration::from_secs(acquire_secs))
         .connect_with(options)
         .await?;
 
     info!("PostgreSQL connection pool initialized");
-    ensure_schema(&pool).await?;
-    seed::seed_if_needed(&pool).await?;
+
+    // Fast-path cold start: avoid 130+ sequential DDL/seed WAN round-trips on every serverless invocation.
+    let schema_ready: bool = sqlx::query_scalar(
+        "SELECT to_regclass('public.users') IS NOT NULL \
+         AND to_regclass('public.games') IS NOT NULL \
+         AND to_regclass('public.products') IS NOT NULL \
+         AND to_regclass('public.transactions') IS NOT NULL \
+         AND to_regclass('public.payment_methods') IS NOT NULL \
+         AND to_regclass('public.vouchers') IS NOT NULL \
+         AND to_regclass('public.api_config') IS NOT NULL \
+         AND to_regclass('public.api_logs') IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(false);
+
+    if !schema_ready {
+        ensure_schema(&pool).await?;
+    }
+
+    let data_seeded: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM games LIMIT 1) \
+         AND EXISTS (SELECT 1 FROM products LIMIT 1) \
+         AND EXISTS (SELECT 1 FROM payment_methods LIMIT 1)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(false);
+
+    if !data_seeded {
+        seed::seed_if_needed(&pool).await?;
+    }
 
     Ok(pool)
 }
