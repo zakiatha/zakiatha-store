@@ -34,9 +34,12 @@ impl AppConfig {
             .map(|v| v.eq_ignore_ascii_case("production") || v.eq_ignore_ascii_case("prod"))
             .unwrap_or(false);
 
-        // Support both standard DATABASE_URL and Vercel's Supabase integration env vars,
-        // preserving priority order so failover tries pooled & non-pooling endpoints cleanly.
-        let mut database_urls: Vec<String> = Vec::new();
+        // Support both standard DATABASE_URL and Vercel's Supabase integration env vars.
+        // CRITICAL for SQLx + Supabase Supavisor:
+        // Port 6543 (Transaction Mode) collides with SQLx named prepared statements (42P05).
+        // Prefer IPv4 Supavisor Session Mode (pooler.supabase.com:5432) first, then NON_POOLING,
+        // and only fall back to :6543 if Session Mode is unreachable.
+        let mut raw_env_urls: Vec<String> = Vec::new();
         for key in [
             "DATABASE_URL",
             "POSTGRES_URL",
@@ -46,9 +49,42 @@ impl AppConfig {
         ] {
             if let Ok(val) = env::var(key) {
                 let trimmed = val.trim().to_string();
-                if !trimmed.is_empty() && !database_urls.contains(&trimmed) {
-                    database_urls.push(trimmed);
+                if !trimmed.is_empty() && !raw_env_urls.contains(&trimmed) {
+                    raw_env_urls.push(trimmed);
                 }
+            }
+        }
+
+        let mut session_pooler_urls: Vec<String> = Vec::new();
+        let mut non_tx_urls: Vec<String> = Vec::new();
+        let mut tx_pooler_urls: Vec<String> = Vec::new();
+
+        for url in raw_env_urls {
+            if url.contains(".pooler.supabase.com:6543/") {
+                let session_url = url.replacen(".pooler.supabase.com:6543/", ".pooler.supabase.com:5432/", 1);
+                if !session_pooler_urls.contains(&session_url) {
+                    session_pooler_urls.push(session_url);
+                }
+                if !tx_pooler_urls.contains(&url) {
+                    tx_pooler_urls.push(url);
+                }
+            } else if url.contains(".pooler.supabase.com:5432/") {
+                if !session_pooler_urls.contains(&url) {
+                    session_pooler_urls.push(url);
+                }
+            } else if !non_tx_urls.contains(&url) {
+                non_tx_urls.push(url);
+            }
+        }
+
+        let mut database_urls: Vec<String> = Vec::new();
+        for url in session_pooler_urls
+            .into_iter()
+            .chain(non_tx_urls.into_iter())
+            .chain(tx_pooler_urls.into_iter())
+        {
+            if !database_urls.contains(&url) {
+                database_urls.push(url);
             }
         }
         let database_url = database_urls.first().cloned().unwrap_or_default();

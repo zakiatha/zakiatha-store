@@ -430,15 +430,18 @@ async fn detail_page(
         }
     };
 
-    let raw_products = repo::list_products_by_game(&state.db, &game.id, false).await?;
-    let payment_methods = repo::list_payment_methods(&state.db, false).await?;
-
-    let mut user_points = 0_i32;
-    if let Some(ref c) = claims {
-        if let Some(u) = repo::get_user_by_username(&state.db, &c.sub).await? {
-            user_points = u.points;
+    let (raw_products, payment_methods, maybe_user) = tokio::try_join!(
+        repo::list_products_by_game(&state.db, &game.id, false),
+        repo::list_payment_methods(&state.db, false),
+        async {
+            if let Some(ref c) = claims {
+                repo::get_user_by_username(&state.db, &c.sub).await
+            } else {
+                Ok(None)
+            }
         }
-    }
+    )?;
+    let user_points = maybe_user.map(|u| u.points).unwrap_or(0);
 
     let products: Vec<DetailProductVm> = raw_products
         .iter()
@@ -734,21 +737,52 @@ async fn admin_page(
         );
     }
 
-    let stats = repo::get_dashboard_stats(&state.db).await?;
-    let api_config_raw = repo::get_api_config(&state.db).await?;
+    // Run all 8 independent admin queries concurrently instead of sequentially (~4-5x faster on WAN/Supabase).
+    let (
+        api_config_raw,
+        raw_transactions,
+        games,
+        raw_products,
+        raw_payments,
+        raw_users,
+        raw_vouchers,
+        raw_logs,
+    ) = tokio::try_join!(
+        repo::get_api_config(&state.db),
+        repo::list_transactions(&state.db),
+        repo::list_games(&state.db, true),
+        repo::list_all_products(&state.db),
+        repo::list_payment_methods(&state.db, true),
+        repo::list_users(&state.db),
+        repo::list_vouchers(&state.db),
+        repo::list_api_logs(&state.db),
+    )?;
+
+    // Compute dashboard stats in-memory from already-fetched rows (saves 2 extra DB round-trips).
+    let mut total_revenue: i64 = 0;
+    let mut success_count: i64 = 0;
+    let mut pending_count: i64 = 0;
+    for tx in &raw_transactions {
+        match tx.status.as_str() {
+            "SUCCESS" => {
+                success_count += 1;
+                total_revenue += tx.total_amount as i64;
+            }
+            "PENDING" => pending_count += 1,
+            _ => {}
+        }
+    }
+    let stats = DashboardStats {
+        total_revenue,
+        success_count,
+        pending_count,
+        total_count: raw_transactions.len() as i64,
+        games_count: games.iter().filter(|g| g.is_active).count() as i64,
+    };
+
     let api_config = ApiConfigPublic::from(&api_config_raw);
-    let transactions: Vec<TxRowVm> = repo::list_transactions(&state.db)
-        .await?
-        .into_iter()
-        .map(map_tx_row)
-        .collect();
-    let games = repo::list_games(&state.db, true).await?;
+    let transactions: Vec<TxRowVm> = raw_transactions.into_iter().map(map_tx_row).collect();
     let selected_game_id = games.first().map(|g| g.id.clone()).unwrap_or_default();
-    let raw_products = repo::list_all_products(&state.db).await?;
-    let raw_payments = repo::list_payment_methods(&state.db, true).await?;
-    let raw_users = repo::list_users(&state.db).await?;
-    let raw_vouchers = repo::list_vouchers(&state.db).await?;
-    let raw_logs = repo::list_api_logs(&state.db).await?;
 
     let products: Vec<AdminProductRow> = raw_products
         .iter()

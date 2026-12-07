@@ -51,7 +51,7 @@ pub async fn init_database(database_url: &str) -> AppResult<Database> {
 
 pub async fn init_database_candidates(candidates: &[String]) -> AppResult<Database> {
     let is_vercel = std::env::var("VERCEL").is_ok();
-    let max_attempts = if is_vercel { 2 } else { candidates.len() };
+    let max_attempts = if is_vercel { 3 } else { candidates.len() };
 
     if !candidates.is_empty() {
         for (idx, raw_url) in candidates.iter().take(max_attempts).enumerate() {
@@ -122,17 +122,32 @@ fn sanitize_postgres_url(raw: &str) -> String {
 }
 
 async fn try_init_postgres(database_url: &str, is_vercel: bool) -> AppResult<PgPool> {
-    let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
-    let max_conns = if is_vercel { 5 } else { 10 };
-    let acquire_secs = if is_vercel { 4 } else { 8 };
+    let is_tx_pooler = database_url.contains(":6543/");
+    let mut options = PgConnectOptions::from_str(database_url)?;
+    if is_tx_pooler {
+        options = options.statement_cache_capacity(0);
+    } else {
+        // Session Mode (port 5432) fully supports SQLx prepared statements without 42P05 collisions.
+        options = options.statement_cache_capacity(64);
+    }
+
+    // Keep serverless Session Mode pool tight (max 3, idle 20s) to support parallel queries
+    // without risking MaxClientsInSessionMode on Supabase Free Tier.
+    let max_conns = if is_vercel { 3 } else { 10 };
+    let acquire_secs = if is_vercel { 3 } else { 8 };
 
     let pool = PgPoolOptions::new()
         .max_connections(max_conns)
+        .min_connections(0)
+        .idle_timeout(Duration::from_secs(20))
         .acquire_timeout(Duration::from_secs(acquire_secs))
         .connect_with(options)
         .await?;
 
-    info!("PostgreSQL connection pool initialized");
+    info!(
+        mode = if is_tx_pooler { "transaction-pooler-6543" } else { "session-or-direct-5432" },
+        "PostgreSQL connection pool initialized"
+    );
 
     // Fast-path cold start: avoid 130+ sequential DDL/seed WAN round-trips on every serverless invocation.
     let schema_ready: bool = sqlx::query_scalar(
