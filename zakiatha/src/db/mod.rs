@@ -13,16 +13,15 @@ use tracing::{info, warn};
 use crate::error::AppResult;
 use local::LocalStore;
 
-/// Non-persistent SQLx query helper (unnamed statement) — prevents PostgreSQL `42P05`
-/// (`prepared statement "sqlx_s_1" already exists`) behind Supabase Supavisor Transaction Mode (:6543).
+/// SQLx query helper (cached on Session Mode :5432 for 1-RTT speed).
 #[inline]
 pub(crate) fn pg_query(
     sql: &str,
 ) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
-    sqlx::query(sql).persistent(false)
+    sqlx::query(sql)
 }
 
-/// Non-persistent SQLx scalar query helper (unnamed statement) — safe behind Supavisor :6543.
+/// SQLx scalar query helper (cached on Session Mode :5432 for 1-RTT speed).
 #[inline]
 pub(crate) fn pg_query_scalar<'q, O>(
     sql: &'q str,
@@ -30,7 +29,7 @@ pub(crate) fn pg_query_scalar<'q, O>(
 where
     (O,): for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow>,
 {
-    sqlx::query_scalar(sql).persistent(false)
+    sqlx::query_scalar(sql)
 }
 
 #[derive(Clone)]
@@ -143,26 +142,27 @@ fn sanitize_postgres_url(raw: &str) -> String {
 
 async fn try_init_postgres(database_url: &str, is_vercel: bool) -> AppResult<PgPool> {
     let is_tx_pooler = database_url.contains(":6543/");
-    let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
+    let options = PgConnectOptions::from_str(database_url)?
+        .statement_cache_capacity(if is_tx_pooler { 0 } else { 64 });
 
-    // Transaction Mode (:6543) supports 200+ serverless clients; Session Mode (:5432) is capped at 15.
-    let max_conns = if is_vercel {
-        if is_tx_pooler { 4 } else { 1 }
-    } else {
-        10
-    };
+    // CRITICAL for Vercel Serverless + Supabase Free Tier Session Mode (pool_size: 15):
+    // Keep max_connections=1 per Lambda + 5s idle_timeout + 45s max_lifetime so each Lambda
+    // holds at most 1 session slot and returns it immediately after serving a request.
+    let max_conns = if is_vercel { 1 } else { 10 };
     let acquire_secs = if is_vercel { 4 } else { 8 };
 
     let pool = PgPoolOptions::new()
         .max_connections(max_conns)
         .min_connections(0)
-        .idle_timeout(Duration::from_secs(10))
+        .idle_timeout(Duration::from_secs(if is_vercel { 5 } else { 300 }))
+        .max_lifetime(Duration::from_secs(if is_vercel { 45 } else { 1800 }))
         .acquire_timeout(Duration::from_secs(acquire_secs))
         .connect_with(options)
         .await?;
 
     info!(
-        mode = if is_tx_pooler { "transaction-pooler-6543-unnamed" } else { "session-or-direct-5432" },
+        mode = if is_tx_pooler { "transaction-pooler-6543" } else { "session-mode-5432-lean" },
+        max_conns = max_conns,
         "PostgreSQL connection pool initialized"
     );
 

@@ -35,16 +35,17 @@ impl AppConfig {
             .unwrap_or(false);
 
         // Support both standard DATABASE_URL and Vercel's Supabase integration env vars.
-        // Because all SQLx queries use `.persistent(false)` (unnamed statements) with
-        // `statement_cache_capacity(0)`, Supavisor Transaction Mode (port 6543) works with
-        // ZERO `42P05` prepared statement collisions AND avoids Session Mode's 15-client
-        // `EMAXCONNSESSION` limit on Supabase Free Tier + Vercel serverless.
+        // CRITICAL for SQLx 0.8 + Supabase Supavisor on Vercel:
+        // - Port 6543 (Transaction Mode) breaks SQLx extended-query protocol on parameterized queries
+        //   (`42P05` with persistent=true, or `26000 unnamed prepared statement does not exist` with persistent=false).
+        // - IPv4 Supavisor Session Mode (`*.pooler.supabase.com:5432`) 100% supports SQLx prepared statements,
+        //   and pairing it with `max_connections(1)` + `idle_timeout(5s)` prevents `EMAXCONNSESSION (pool_size: 15)`.
         let mut raw_env_urls: Vec<String> = Vec::new();
         for key in [
             "DATABASE_URL",
             "POSTGRES_URL",
-            "POSTGRES_PRISMA_URL",
             "POSTGRES_URL_NON_POOLING",
+            "POSTGRES_PRISMA_URL",
             "SUPABASE_DB_URL",
         ] {
             if let Ok(val) = env::var(key) {
@@ -55,22 +56,23 @@ impl AppConfig {
             }
         }
 
-        let mut tx_pooler_urls: Vec<String> = Vec::new();
+        let mut session_pooler_urls: Vec<String> = Vec::new();
         let mut other_urls: Vec<String> = Vec::new();
+        let mut tx_pooler_urls: Vec<String> = Vec::new();
 
         for url in raw_env_urls {
             if url.contains(".pooler.supabase.com:6543/") {
+                let session_url =
+                    url.replacen(".pooler.supabase.com:6543/", ".pooler.supabase.com:5432/", 1);
+                if !session_pooler_urls.contains(&session_url) {
+                    session_pooler_urls.push(session_url);
+                }
                 if !tx_pooler_urls.contains(&url) {
                     tx_pooler_urls.push(url);
                 }
-            } else if url.contains(".pooler.supabase.com:5432/") && is_vercel {
-                // On Vercel serverless, prefer Transaction Mode (:6543) to avoid Session Mode's 15-client cap.
-                let tx_url = url.replacen(".pooler.supabase.com:5432/", ".pooler.supabase.com:6543/", 1);
-                if !tx_pooler_urls.contains(&tx_url) {
-                    tx_pooler_urls.push(tx_url);
-                }
-                if !other_urls.contains(&url) {
-                    other_urls.push(url);
+            } else if url.contains(".pooler.supabase.com:5432/") {
+                if !session_pooler_urls.contains(&url) {
+                    session_pooler_urls.push(url);
                 }
             } else if !other_urls.contains(&url) {
                 other_urls.push(url);
@@ -78,7 +80,11 @@ impl AppConfig {
         }
 
         let mut database_urls: Vec<String> = Vec::new();
-        for url in tx_pooler_urls.into_iter().chain(other_urls.into_iter()) {
+        for url in session_pooler_urls
+            .into_iter()
+            .chain(other_urls.into_iter())
+            .chain(tx_pooler_urls.into_iter())
+        {
             if !database_urls.contains(&url) {
                 database_urls.push(url);
             }
