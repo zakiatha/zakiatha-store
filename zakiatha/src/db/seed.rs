@@ -11,7 +11,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
         .map(|v| v.eq_ignore_ascii_case("production") || v.eq_ignore_ascii_case("prod"))
         .unwrap_or(false);
 
-    let admin_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE username = 'admin')")
+    let admin_exists: bool = crate::db::pg_query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE username = 'admin')")
         .fetch_one(pool)
         .await
         .unwrap_or(false);
@@ -21,7 +21,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
             let trimmed = admin_pass.trim();
             if trimmed.len() >= 10 {
                 let admin_hash = hash_password(trimmed)?;
-                sqlx::query(
+                crate::db::pg_query(
                     r#"
                     INSERT INTO users (username, gmail, phone, password, role, points)
                     VALUES ('admin', 'admin@gmail.com', '081234567890', $1, 'admin', 0)
@@ -40,7 +40,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
                 ("gamer", "gamer@gmail.com", "089876543210", gamer_hash.as_str(), "user", 25_000_i32),
             ];
             for (username, gmail, phone, pass, role, points) in users {
-                sqlx::query(
+                crate::db::pg_query(
                     r#"
                     INSERT INTO users (username, gmail, phone, password, role, points)
                     VALUES ($1, $2, $3, $4, $5, $6)
@@ -177,7 +177,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
     ];
 
     for (id, name, slug, category, logo, banner, description, fields) in games {
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO games (id, name, slug, category, logo, banner, description, fields, is_active)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
@@ -316,7 +316,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
     ];
 
     for (id, game_id, name, price, original_price, is_popular, sku) in products {
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO products (id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code)
             VALUES ($1, $2, $3, $4, $5, $6, true, $7)
@@ -353,7 +353,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
     ];
 
     for (id, name, code, ptype, fee_type, fee_value, info) in payments {
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO payment_methods (id, name, code, type, fee_type, fee_value, info, is_active)
             VALUES ($1, $2, $3, $4, $5, $6, $7, true)
@@ -379,7 +379,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
         ("v-ultrahemat", "ULTRAHEMAT", "flat", 5000_i32, 200_i32),
     ];
     for (id, code, vtype, value, max_usage) in vouchers {
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO vouchers (id, code, type, value, max_usage, usage_count, is_active)
             VALUES ($1, $2, $3, $4, $5, 0, true)
@@ -396,7 +396,7 @@ pub async fn seed_if_needed(pool: &PgPool) -> AppResult<()> {
     }
 
     // 6. Seed API Config
-    sqlx::query(
+    crate::db::pg_query(
         r#"
         INSERT INTO api_config (id, api_url, api_key, secret_key, balance, provider_name)
         VALUES (1, 'https://api.digiflazz.com/v1', '', '', 7500000, 'Digiflazz')

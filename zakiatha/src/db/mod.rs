@@ -13,6 +13,26 @@ use tracing::{info, warn};
 use crate::error::AppResult;
 use local::LocalStore;
 
+/// Non-persistent SQLx query helper (unnamed statement) — prevents PostgreSQL `42P05`
+/// (`prepared statement "sqlx_s_1" already exists`) behind Supabase Supavisor Transaction Mode (:6543).
+#[inline]
+pub(crate) fn pg_query(
+    sql: &str,
+) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    sqlx::query(sql).persistent(false)
+}
+
+/// Non-persistent SQLx scalar query helper (unnamed statement) — safe behind Supavisor :6543.
+#[inline]
+pub(crate) fn pg_query_scalar<'q, O>(
+    sql: &'q str,
+) -> sqlx::query::QueryScalar<'q, sqlx::Postgres, O, sqlx::postgres::PgArguments>
+where
+    (O,): for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow>,
+{
+    sqlx::query_scalar(sql).persistent(false)
+}
+
 #[derive(Clone)]
 pub enum Database {
     Postgres(PgPool),
@@ -30,7 +50,7 @@ impl Database {
     pub async fn ping(&self) -> AppResult<()> {
         match self {
             Database::Postgres(pool) => {
-                sqlx::query_scalar::<_, i32>("SELECT 1")
+                pg_query_scalar::<i32>("SELECT 1")
                     .fetch_one(pool)
                     .await?;
                 Ok(())
@@ -123,34 +143,31 @@ fn sanitize_postgres_url(raw: &str) -> String {
 
 async fn try_init_postgres(database_url: &str, is_vercel: bool) -> AppResult<PgPool> {
     let is_tx_pooler = database_url.contains(":6543/");
-    let mut options = PgConnectOptions::from_str(database_url)?;
-    if is_tx_pooler {
-        options = options.statement_cache_capacity(0);
-    } else {
-        // Session Mode (port 5432) fully supports SQLx prepared statements without 42P05 collisions.
-        options = options.statement_cache_capacity(64);
-    }
+    let options = PgConnectOptions::from_str(database_url)?.statement_cache_capacity(0);
 
-    // Keep serverless Session Mode pool tight (max 3, idle 20s) to support parallel queries
-    // without risking MaxClientsInSessionMode on Supabase Free Tier.
-    let max_conns = if is_vercel { 3 } else { 10 };
-    let acquire_secs = if is_vercel { 3 } else { 8 };
+    // Transaction Mode (:6543) supports 200+ serverless clients; Session Mode (:5432) is capped at 15.
+    let max_conns = if is_vercel {
+        if is_tx_pooler { 4 } else { 1 }
+    } else {
+        10
+    };
+    let acquire_secs = if is_vercel { 4 } else { 8 };
 
     let pool = PgPoolOptions::new()
         .max_connections(max_conns)
         .min_connections(0)
-        .idle_timeout(Duration::from_secs(20))
+        .idle_timeout(Duration::from_secs(10))
         .acquire_timeout(Duration::from_secs(acquire_secs))
         .connect_with(options)
         .await?;
 
     info!(
-        mode = if is_tx_pooler { "transaction-pooler-6543" } else { "session-or-direct-5432" },
+        mode = if is_tx_pooler { "transaction-pooler-6543-unnamed" } else { "session-or-direct-5432" },
         "PostgreSQL connection pool initialized"
     );
 
     // Fast-path cold start: avoid 130+ sequential DDL/seed WAN round-trips on every serverless invocation.
-    let schema_ready: bool = sqlx::query_scalar(
+    let schema_ready: bool = pg_query_scalar(
         "SELECT to_regclass('public.users') IS NOT NULL \
          AND to_regclass('public.games') IS NOT NULL \
          AND to_regclass('public.products') IS NOT NULL \
@@ -168,7 +185,7 @@ async fn try_init_postgres(database_url: &str, is_vercel: bool) -> AppResult<PgP
         ensure_schema(&pool).await?;
     }
 
-    let data_seeded: bool = sqlx::query_scalar(
+    let data_seeded: bool = pg_query_scalar(
         "SELECT EXISTS (SELECT 1 FROM games LIMIT 1) \
          AND EXISTS (SELECT 1 FROM products LIMIT 1) \
          AND EXISTS (SELECT 1 FROM payment_methods LIMIT 1)",
@@ -303,7 +320,7 @@ async fn ensure_schema(pool: &PgPool) -> AppResult<()> {
     ];
 
     for sql in statements {
-        sqlx::query(sql).execute(pool).await?;
+        pg_query(sql).execute(pool).await?;
     }
 
     info!("Database schema verified and migrated");

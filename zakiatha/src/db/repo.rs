@@ -535,7 +535,7 @@ mod pg {
     "#;
 
     pub async fn get_user_by_username(pool: &PgPool, username: &str) -> AppResult<Option<User>> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT username, gmail, phone, password, role, points, created_at FROM users WHERE LOWER(username) = LOWER($1)",
         )
         .bind(username)
@@ -545,7 +545,7 @@ mod pg {
     }
 
     pub async fn list_users(pool: &PgPool) -> AppResult<Vec<UserPublic>> {
-        let rows = sqlx::query(
+        let rows = crate::db::pg_query(
             "SELECT username, gmail, phone, password, role, points, created_at FROM users ORDER BY created_at DESC",
         )
         .fetch_all(pool)
@@ -558,7 +558,7 @@ mod pg {
         if clean.is_empty() || password.is_empty() {
             return Err(AppError::BadRequest("Username/Email dan password wajib diisi.".into()));
         }
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT username, gmail, phone, password, role, points, created_at FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(gmail) = LOWER($1) LIMIT 1",
         )
         .bind(clean)
@@ -575,7 +575,7 @@ mod pg {
         }
         if should_upgrade {
             if let Ok(new_hash) = hash_password(password) {
-                let _ = sqlx::query("UPDATE users SET password = $1 WHERE username = $2")
+                let _ = crate::db::pg_query("UPDATE users SET password = $1 WHERE username = $2")
                     .bind(&new_hash)
                     .bind(&user.username)
                     .execute(pool)
@@ -605,7 +605,7 @@ mod pg {
             return Err(AppError::BadRequest("Password dan Konfirmasi Ulang (Verifikasi 1 & 2) harus sama!".into()));
         }
 
-        let exists: bool = sqlx::query_scalar(
+        let exists: bool = crate::db::pg_query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(gmail) = LOWER($2))",
         )
         .bind(username)
@@ -617,7 +617,7 @@ mod pg {
         }
 
         let password_hash = hash_password(&req.password)?;
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "INSERT INTO users (username, gmail, phone, password, role, points) VALUES ($1, $2, $3, $4, 'user', 0) RETURNING username, gmail, phone, password, role, points, created_at",
         )
         .bind(username)
@@ -647,7 +647,7 @@ mod pg {
             return Err(AppError::BadRequest("Nomor HP tidak valid (9-16 digit)!".into()));
         }
 
-        let conflict: bool = sqlx::query_scalar(
+        let conflict: bool = crate::db::pg_query_scalar(
             "SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(username) <> LOWER($1) AND (LOWER(username) = LOWER($2) OR LOWER(gmail) = LOWER($3)))",
         )
         .bind(current_username)
@@ -661,7 +661,7 @@ mod pg {
 
         let mut tx = pool.begin().await?;
         if !current_username.eq_ignore_ascii_case(new_username) {
-            let current = sqlx::query(
+            let current = crate::db::pg_query(
                 "SELECT username, gmail, phone, password, role, points, created_at FROM users WHERE username = $1",
             )
             .bind(current_username)
@@ -670,15 +670,15 @@ mod pg {
             .ok_or_else(|| AppError::NotFound("Pengguna tidak ditemukan.".into()))?;
             let u = map_user(&current)?;
 
-            sqlx::query("UPDATE transactions SET username = NULL WHERE username = $1")
+            crate::db::pg_query("UPDATE transactions SET username = NULL WHERE username = $1")
                 .bind(&u.username)
                 .execute(&mut *tx)
                 .await?;
-            sqlx::query("DELETE FROM users WHERE username = $1")
+            crate::db::pg_query("DELETE FROM users WHERE username = $1")
                 .bind(&u.username)
                 .execute(&mut *tx)
                 .await?;
-            let inserted = sqlx::query(
+            let inserted = crate::db::pg_query(
                 "INSERT INTO users (username, gmail, phone, password, role, points, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING username, gmail, phone, password, role, points, created_at",
             )
             .bind(new_username)
@@ -694,7 +694,7 @@ mod pg {
             return map_user(&inserted);
         }
 
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "UPDATE users SET gmail = $1, phone = $2 WHERE username = $3 RETURNING username, gmail, phone, password, role, points, created_at",
         )
         .bind(&new_gmail)
@@ -726,7 +726,7 @@ mod pg {
             return Err(AppError::Unauthorized("Password saat ini salah!".into()));
         }
         let new_hash = hash_password(&req.new_password)?;
-        sqlx::query("UPDATE users SET password = $1 WHERE username = $2")
+        crate::db::pg_query("UPDATE users SET password = $1 WHERE username = $2")
             .bind(&new_hash)
             .bind(&user.username)
             .execute(pool)
@@ -741,7 +741,7 @@ mod pg {
         if user.role == "admin" {
             return Err(AppError::Forbidden("Akun Administrator utama tidak dapat dihapus.".into()));
         }
-        sqlx::query("DELETE FROM users WHERE username = $1")
+        crate::db::pg_query("DELETE FROM users WHERE username = $1")
             .bind(&user.username)
             .execute(pool)
             .await?;
@@ -756,7 +756,7 @@ mod pg {
         if points < 0 {
             return Err(AppError::BadRequest("Poin tidak boleh negatif!".into()));
         }
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "UPDATE users SET points = $1 WHERE LOWER(username) = LOWER($2) RETURNING username, gmail, phone, password, role, points, created_at",
         )
         .bind(points)
@@ -773,12 +773,12 @@ mod pg {
         } else {
             "SELECT id, name, slug, category, logo, banner, description, fields, is_active, created_at FROM games WHERE is_active = true ORDER BY name ASC"
         };
-        let rows = sqlx::query(sql).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(sql).fetch_all(pool).await?;
         rows.iter().map(map_game).collect()
     }
 
     pub async fn list_games_with_min_price(pool: &PgPool) -> AppResult<Vec<GameWithMinPrice>> {
-        let rows = sqlx::query(
+        let rows = crate::db::pg_query(
             r#"
             SELECT
                 g.id, g.name, g.slug, g.category, g.logo, g.banner, g.description, g.fields, g.is_active, g.created_at,
@@ -802,7 +802,7 @@ mod pg {
     }
 
     pub async fn get_game_by_slug(pool: &PgPool, slug: &str) -> AppResult<Option<Game>> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT id, name, slug, category, logo, banner, description, fields, is_active, created_at FROM games WHERE slug = $1",
         )
         .bind(slug)
@@ -824,7 +824,7 @@ mod pg {
             .filter(|s| !s.trim().is_empty())
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| generate_short_id("g"));
-        let slug_exists: bool = sqlx::query_scalar(
+        let slug_exists: bool = crate::db::pg_query_scalar(
             "SELECT EXISTS(SELECT 1 FROM games WHERE LOWER(slug) = LOWER($1) AND id <> $2)",
         )
         .bind(&slug)
@@ -839,7 +839,7 @@ mod pg {
         let logo = req.logo.clone().unwrap_or_default();
         let is_active = req.is_active.unwrap_or(true);
 
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             r#"
             INSERT INTO games (id, name, slug, category, logo, banner, description, fields, is_active)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -866,7 +866,7 @@ mod pg {
     }
 
     pub async fn toggle_game_active(pool: &PgPool, id: &str, is_active: bool) -> AppResult<Game> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "UPDATE games SET is_active = $1 WHERE id = $2 RETURNING id, name, slug, category, logo, banner, description, fields, is_active, created_at",
         )
         .bind(is_active)
@@ -878,7 +878,7 @@ mod pg {
     }
 
     pub async fn delete_game(pool: &PgPool, id: &str) -> AppResult<()> {
-        sqlx::query("DELETE FROM games WHERE id = $1").bind(id).execute(pool).await?;
+        crate::db::pg_query("DELETE FROM games WHERE id = $1").bind(id).execute(pool).await?;
         Ok(())
     }
 
@@ -892,12 +892,12 @@ mod pg {
         } else {
             "SELECT id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code, created_at FROM products WHERE game_id = $1 AND is_active = true ORDER BY price ASC"
         };
-        let rows = sqlx::query(sql).bind(game_id).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(sql).bind(game_id).fetch_all(pool).await?;
         rows.iter().map(map_product).collect()
     }
 
     pub async fn list_all_products(pool: &PgPool) -> AppResult<Vec<Product>> {
-        let rows = sqlx::query(
+        let rows = crate::db::pg_query(
             "SELECT id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code, created_at FROM products ORDER BY game_id ASC, price ASC",
         )
         .fetch_all(pool)
@@ -918,7 +918,7 @@ mod pg {
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| generate_short_id("p"));
         if !sku.is_empty() {
-            let dup: Option<String> = sqlx::query_scalar(
+            let dup: Option<String> = crate::db::pg_query_scalar(
                 "SELECT name FROM products WHERE LOWER(buyer_sku_code) = LOWER($1) AND id <> $2 LIMIT 1",
             )
             .bind(sku)
@@ -933,7 +933,7 @@ mod pg {
             .original_price
             .unwrap_or_else(|| ((req.price as f64) * 1.15).round() as i32);
         let is_active = req.is_active.unwrap_or(true);
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             r#"
             INSERT INTO products (id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -958,7 +958,7 @@ mod pg {
     }
 
     pub async fn toggle_product_active(pool: &PgPool, id: &str, is_active: bool) -> AppResult<Product> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "UPDATE products SET is_active = $1 WHERE id = $2 RETURNING id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code, created_at",
         )
         .bind(is_active)
@@ -970,7 +970,7 @@ mod pg {
     }
 
     pub async fn delete_product(pool: &PgPool, id: &str) -> AppResult<()> {
-        sqlx::query("DELETE FROM products WHERE id = $1").bind(id).execute(pool).await?;
+        crate::db::pg_query("DELETE FROM products WHERE id = $1").bind(id).execute(pool).await?;
         Ok(())
     }
 
@@ -983,7 +983,7 @@ mod pg {
         } else {
             "SELECT id, name, code, type, fee_type, fee_value, info, is_active, created_at FROM payment_methods WHERE is_active = true ORDER BY type ASC, name ASC"
         };
-        let rows = sqlx::query(sql).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(sql).fetch_all(pool).await?;
         rows.iter().map(map_payment).collect()
     }
 
@@ -1000,7 +1000,7 @@ mod pg {
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| generate_short_id("pm"));
         let is_active = req.is_active.unwrap_or(true);
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             r#"
             INSERT INTO payment_methods (id, name, code, type, fee_type, fee_value, info, is_active)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -1029,7 +1029,7 @@ mod pg {
         id: &str,
         is_active: bool,
     ) -> AppResult<PaymentMethod> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "UPDATE payment_methods SET is_active = $1 WHERE id = $2 RETURNING id, name, code, type, fee_type, fee_value, info, is_active, created_at",
         )
         .bind(is_active)
@@ -1041,7 +1041,7 @@ mod pg {
     }
 
     pub async fn list_vouchers(pool: &PgPool) -> AppResult<Vec<Voucher>> {
-        let rows = sqlx::query(
+        let rows = crate::db::pg_query(
             "SELECT id, code, type, value, max_usage, usage_count, is_active, created_at FROM vouchers ORDER BY created_at DESC",
         )
         .fetch_all(pool)
@@ -1054,7 +1054,7 @@ mod pg {
         if code.is_empty() {
             return Err(AppError::BadRequest("Masukkan kode voucher terlebih dahulu!".into()));
         }
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT id, code, type, value, max_usage, usage_count, is_active, created_at FROM vouchers WHERE UPPER(code) = $1 LIMIT 1",
         )
         .bind(&code)
@@ -1082,7 +1082,7 @@ mod pg {
             .filter(|s| !s.trim().is_empty())
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| generate_short_id("v"));
-        let dup: bool = sqlx::query_scalar(
+        let dup: bool = crate::db::pg_query_scalar(
             "SELECT EXISTS(SELECT 1 FROM vouchers WHERE UPPER(code) = $1 AND id <> $2)",
         )
         .bind(&code)
@@ -1093,7 +1093,7 @@ mod pg {
             return Err(AppError::Conflict(format!("Kode voucher '{}' sudah digunakan!", code)));
         }
         let is_active = req.is_active.unwrap_or(true);
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             r#"
             INSERT INTO vouchers (id, code, type, value, max_usage, usage_count, is_active)
             VALUES ($1, $2, $3, $4, $5, 0, $6)
@@ -1115,7 +1115,7 @@ mod pg {
     }
 
     pub async fn delete_voucher(pool: &PgPool, id: &str) -> AppResult<()> {
-        sqlx::query("DELETE FROM vouchers WHERE id = $1").bind(id).execute(pool).await?;
+        crate::db::pg_query("DELETE FROM vouchers WHERE id = $1").bind(id).execute(pool).await?;
         Ok(())
     }
 
@@ -1130,7 +1130,7 @@ mod pg {
         }
 
         let mut tx = pool.begin().await?;
-        let game_row = sqlx::query(
+        let game_row = crate::db::pg_query(
             "SELECT id, name, slug, category, logo, banner, description, fields, is_active, created_at FROM games WHERE id = $1 AND is_active = true",
         )
         .bind(&req.game_id)
@@ -1163,7 +1163,7 @@ mod pg {
             }
         }
 
-        let prod_row = sqlx::query(
+        let prod_row = crate::db::pg_query(
             "SELECT id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code, created_at FROM products WHERE id = $1 AND game_id = $2 AND is_active = true",
         )
         .bind(&req.product_id)
@@ -1173,7 +1173,7 @@ mod pg {
         .ok_or_else(|| AppError::NotFound("Nominal produk tidak tersedia.".into()))?;
         let product = map_product(&prod_row)?;
 
-        let pm_row = sqlx::query(
+        let pm_row = crate::db::pg_query(
             "SELECT id, name, code, type, fee_type, fee_value, info, is_active, created_at FROM payment_methods WHERE id = $1 AND is_active = true",
         )
         .bind(&req.payment_method_id)
@@ -1189,7 +1189,7 @@ mod pg {
         let mut discount_amount: i64 = 0;
         let mut applied_voucher_code: Option<String> = None;
         if let Some(raw_code) = req.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let v_row = sqlx::query(
+            let v_row = crate::db::pg_query(
                 "SELECT id, code, type, value, max_usage, usage_count, is_active, created_at FROM vouchers WHERE UPPER(code) = UPPER($1) FOR UPDATE",
             )
             .bind(raw_code)
@@ -1205,7 +1205,7 @@ mod pg {
             } else {
                 (voucher.value as i64).min(subtotal)
             };
-            sqlx::query("UPDATE vouchers SET usage_count = usage_count + 1 WHERE id = $1")
+            crate::db::pg_query("UPDATE vouchers SET usage_count = usage_count + 1 WHERE id = $1")
                 .bind(&voucher.id)
                 .execute(&mut *tx)
                 .await?;
@@ -1216,7 +1216,7 @@ mod pg {
         let mut points_earned: i64 = 0;
         if let Some(username) = authenticated_username {
             let user_points: Option<i32> =
-                sqlx::query_scalar("SELECT points FROM users WHERE username = $1 FOR UPDATE")
+                crate::db::pg_query_scalar("SELECT points FROM users WHERE username = $1 FOR UPDATE")
                     .bind(username)
                     .fetch_optional(&mut *tx)
                     .await?;
@@ -1224,7 +1224,7 @@ mod pg {
                 let after_voucher = (subtotal - discount_amount).max(0);
                 if req.use_points && avail > 0 {
                     points_used = (avail as i64).min(after_voucher);
-                    sqlx::query("UPDATE users SET points = points - $1 WHERE username = $2")
+                    crate::db::pg_query("UPDATE users SET points = points - $1 WHERE username = $2")
                         .bind(points_used as i32)
                         .bind(username)
                         .execute(&mut *tx)
@@ -1244,7 +1244,7 @@ mod pg {
             note: "Pesanan dibuat. Menunggu pembayaran.".into(),
         }];
 
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO transactions (
                 id, invoice_id, username, whatsapp, account_data, product_id,
@@ -1274,7 +1274,7 @@ mod pg {
         .execute(&mut *tx)
         .await?;
 
-        let current_balance: i64 = sqlx::query_scalar(
+        let current_balance: i64 = crate::db::pg_query_scalar(
             "UPDATE api_config SET balance = GREATEST(0, balance - $1) WHERE id = 1 RETURNING balance",
         )
         .bind(base_price)
@@ -1297,7 +1297,7 @@ mod pg {
         let log_resp = json!({
             "data": { "ref_id": invoice_id, "status": "PROSES", "price": base_price, "balance": current_balance }
         });
-        sqlx::query("INSERT INTO api_logs (action, request, response) VALUES ($1, $2, $3)")
+        crate::db::pg_query("INSERT INTO api_logs (action, request, response) VALUES ($1, $2, $3)")
             .bind("DIGIFLAZZ_TRX_POST")
             .bind(serde_json::to_string_pretty(&log_req).unwrap_or_default())
             .bind(serde_json::to_string_pretty(&log_resp).unwrap_or_default())
@@ -1315,7 +1315,7 @@ mod pg {
         id_or_invoice: &str,
     ) -> AppResult<Option<TransactionDetail>> {
         let sql = format!("{} WHERE t.invoice_id = $1 OR t.id = $1 LIMIT 1", TX_SELECT_JOIN);
-        let row = sqlx::query(&sql)
+        let row = crate::db::pg_query(&sql)
             .bind(id_or_invoice.trim())
             .fetch_optional(pool)
             .await?;
@@ -1324,7 +1324,7 @@ mod pg {
 
     pub async fn list_transactions(pool: &PgPool) -> AppResult<Vec<TransactionDetail>> {
         let sql = format!("{} ORDER BY t.created_at DESC", TX_SELECT_JOIN);
-        let rows = sqlx::query(&sql).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(&sql).fetch_all(pool).await?;
         rows.iter().map(map_tx_detail).collect()
     }
 
@@ -1333,7 +1333,7 @@ mod pg {
         username: &str,
     ) -> AppResult<Vec<TransactionDetail>> {
         let sql = format!("{} WHERE LOWER(t.username) = LOWER($1) ORDER BY t.created_at DESC", TX_SELECT_JOIN);
-        let rows = sqlx::query(&sql).bind(username).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(&sql).bind(username).fetch_all(pool).await?;
         rows.iter().map(map_tx_detail).collect()
     }
 
@@ -1352,7 +1352,7 @@ mod pg {
                 "{} WHERE UPPER(t.invoice_id) = $1 ORDER BY t.created_at DESC LIMIT 10",
                 TX_SELECT_JOIN
             );
-            let rows = sqlx::query(&sql).bind(&upper).fetch_all(pool).await?;
+            let rows = crate::db::pg_query(&sql).bind(&upper).fetch_all(pool).await?;
             return rows.iter().map(map_tx_detail).collect();
         }
 
@@ -1364,7 +1364,7 @@ mod pg {
             "{} WHERE t.whatsapp = $1 ORDER BY t.created_at DESC LIMIT 20",
             TX_SELECT_JOIN
         );
-        let rows = sqlx::query(&sql).bind(&norm_phone).fetch_all(pool).await?;
+        let rows = crate::db::pg_query(&sql).bind(&norm_phone).fetch_all(pool).await?;
         rows.iter().map(map_tx_detail).collect()
     }
 
@@ -1380,7 +1380,7 @@ mod pg {
         }
 
         let mut tx = pool.begin().await?;
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT id, invoice_id, username, base_price, points_earned, points_used, voucher_code, status, status_history FROM transactions WHERE invoice_id = $1 OR id = $1 FOR UPDATE",
         )
         .bind(id_or_invoice.trim())
@@ -1409,7 +1409,7 @@ mod pg {
             note: note_opt.unwrap_or("Status diperbarui.").to_string(),
         });
 
-        sqlx::query("UPDATE transactions SET status = $1, status_history = $2 WHERE id = $3")
+        crate::db::pg_query("UPDATE transactions SET status = $1, status_history = $2 WHERE id = $3")
             .bind(&normalized)
             .bind(serde_json::to_value(&history).unwrap_or_else(|_| json!([])))
             .bind(&tx_id)
@@ -1419,7 +1419,7 @@ mod pg {
         if old_status == "PENDING" && normalized == "SUCCESS" {
             if let Some(ref uname) = username {
                 if points_earned > 0 {
-                    sqlx::query("UPDATE users SET points = points + $1 WHERE username = $2")
+                    crate::db::pg_query("UPDATE users SET points = points + $1 WHERE username = $2")
                         .bind(points_earned)
                         .bind(uname)
                         .execute(&mut *tx)
@@ -1429,19 +1429,19 @@ mod pg {
         } else if old_status == "PENDING" && normalized == "FAILED" {
             if let Some(ref uname) = username {
                 if points_used > 0 {
-                    sqlx::query("UPDATE users SET points = points + $1 WHERE username = $2")
+                    crate::db::pg_query("UPDATE users SET points = points + $1 WHERE username = $2")
                         .bind(points_used)
                         .bind(uname)
                         .execute(&mut *tx)
                         .await?;
                 }
             }
-            sqlx::query("UPDATE api_config SET balance = balance + $1 WHERE id = 1")
+            crate::db::pg_query("UPDATE api_config SET balance = balance + $1 WHERE id = 1")
                 .bind(base_price as i64)
                 .execute(&mut *tx)
                 .await?;
             if let Some(ref vcode) = voucher_code {
-                sqlx::query("UPDATE vouchers SET usage_count = GREATEST(0, usage_count - 1) WHERE UPPER(code) = UPPER($1)")
+                crate::db::pg_query("UPDATE vouchers SET usage_count = GREATEST(0, usage_count - 1) WHERE UPPER(code) = UPPER($1)")
                     .bind(vcode)
                     .execute(&mut *tx)
                     .await?;
@@ -1459,7 +1459,7 @@ mod pg {
         id_or_invoice: &str,
         note: &str,
     ) -> AppResult<TransactionDetail> {
-        let inv: String = sqlx::query_scalar(
+        let inv: String = crate::db::pg_query_scalar(
             "UPDATE transactions SET purchase_note = $1 WHERE invoice_id = $2 OR id = $2 RETURNING invoice_id",
         )
         .bind(note.trim())
@@ -1473,7 +1473,7 @@ mod pg {
     }
 
     pub async fn get_dashboard_stats(pool: &PgPool) -> AppResult<DashboardStats> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             r#"
             SELECT
                 COALESCE(SUM(total_amount) FILTER (WHERE status = 'SUCCESS'), 0)::BIGINT AS total_revenue,
@@ -1486,7 +1486,7 @@ mod pg {
         .fetch_one(pool)
         .await?;
         let games_count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*)::BIGINT FROM games WHERE is_active = true")
+            crate::db::pg_query_scalar("SELECT COUNT(*)::BIGINT FROM games WHERE is_active = true")
                 .fetch_one(pool)
                 .await?;
         Ok(DashboardStats {
@@ -1499,7 +1499,7 @@ mod pg {
     }
 
     pub async fn get_api_config(pool: &PgPool) -> AppResult<ApiConfig> {
-        let row = sqlx::query(
+        let row = crate::db::pg_query(
             "SELECT id, api_url, api_key, secret_key, balance, provider_name FROM api_config WHERE id = 1",
         )
         .fetch_optional(pool)
@@ -1528,7 +1528,7 @@ mod pg {
 
     pub async fn save_api_config(pool: &PgPool, req: &SaveApiConfigRequest) -> AppResult<ApiConfig> {
         // Write-only secret hygiene: empty key fields preserve existing stored secrets.
-        sqlx::query(
+        crate::db::pg_query(
             r#"
             INSERT INTO api_config (id, api_url, api_key, secret_key, balance, provider_name)
             VALUES (1, $1, $2, $3, $4, $5)
@@ -1551,7 +1551,7 @@ mod pg {
     }
 
     pub async fn list_api_logs(pool: &PgPool) -> AppResult<Vec<ApiLog>> {
-        let rows = sqlx::query(
+        let rows = crate::db::pg_query(
             "SELECT id, timestamp, action, request, response FROM api_logs ORDER BY id DESC LIMIT 100",
         )
         .fetch_all(pool)
@@ -1572,7 +1572,7 @@ mod pg {
     }
 
     pub async fn clear_api_logs(pool: &PgPool) -> AppResult<()> {
-        sqlx::query("DELETE FROM api_logs").execute(pool).await?;
+        crate::db::pg_query("DELETE FROM api_logs").execute(pool).await?;
         Ok(())
     }
 
@@ -1585,12 +1585,12 @@ mod pg {
         ];
         let mut added = 0_usize;
         for (slug, name, price, pop, sku) in items {
-            let gid: Option<String> = sqlx::query_scalar("SELECT id FROM games WHERE slug = $1 LIMIT 1")
+            let gid: Option<String> = crate::db::pg_query_scalar("SELECT id FROM games WHERE slug = $1 LIMIT 1")
                 .bind(slug)
                 .fetch_optional(pool)
                 .await?;
             if let Some(game_id) = gid {
-                let exists: bool = sqlx::query_scalar(
+                let exists: bool = crate::db::pg_query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM products WHERE game_id = $1 AND name = $2)",
                 )
                 .bind(&game_id)
@@ -1598,7 +1598,7 @@ mod pg {
                 .fetch_one(pool)
                 .await?;
                 if !exists {
-                    sqlx::query(
+                    crate::db::pg_query(
                         "INSERT INTO products (id, game_id, name, price, original_price, is_popular, is_active, buyer_sku_code) VALUES ($1, $2, $3, $4, $5, $6, true, $7)",
                     )
                     .bind(generate_short_id("p-api"))
